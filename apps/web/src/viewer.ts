@@ -1,9 +1,8 @@
 import {
   AmbientLight, Box3, BoxGeometry, BufferAttribute, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DirectionalLight, EdgesGeometry, Euler,
   GreaterDepth, Group, HemisphereLight, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PerspectiveCamera, Raycaster, Scene, Sphere, Vector2,
-  Vector3, WebGLRenderer, DoubleSide, type Material, type Object3D, type Texture,
+  Vector3, WebGLRenderer, WebGLRenderTarget, DoubleSide, type Material, type Object3D, type Texture,
 } from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
@@ -13,7 +12,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Kn5Material, Kn5Node } from '@kn5-inspector/kn5-parser';
 import type { Surface } from '@kn5-inspector/track-folder';
 import { findGates, findSpawns, type SpawnKind } from './markers.ts';
-import { turnAround } from './orbit.ts';
+import { aimAt, createControls, turnAround } from './orbit.ts';
 import { isMesh, isShown, type Filter, type Row } from './rows.ts';
 import { SURFACE_KINDS, SURFACE_STYLES, surfaceKind, type SurfaceKind } from './surfaces.ts';
 
@@ -61,11 +60,13 @@ export class Viewer {
   readonly hasS3tc = this.renderer.extensions.has('WEBGL_compressed_texture_s3tc');
   private readonly scene = new Scene();
   private readonly camera = new PerspectiveCamera(55, 1, 0.1, 20000);
-  private readonly controls: OrbitControls;
+  private readonly controls: ReturnType<typeof createControls>;
   private readonly meshes = new Group();
   private readonly markers = new Group();
   private readonly selection = new Group();
   private readonly labels = document.createElement('div');
+  /** Shows what the camera turns around. */
+  private readonly pivot = document.createElement('div');
   private readonly geometries = new Map<Kn5Node, BufferGeometry>();
   private readonly materials = new Map<Kn5Material, { color: Color; modes: Partial<Record<Mode, Material>> }>();
   private readonly untextured = new Map<Material, { source: Kn5Material; file: string }>();
@@ -80,6 +81,10 @@ export class Viewer {
   private useLod = false;
   private dirty = true;
   private lastFrame = 0;
+  /** Metres down to what is below the camera, and where and when that was measured. */
+  private height = Infinity;
+  private readonly measuredAt = new Vector3(Infinity, Infinity, Infinity);
+  private lastMeasured = 0;
   private fast = false;
   private readonly container: HTMLElement;
 
@@ -91,7 +96,9 @@ export class Viewer {
     canvas.setAttribute('aria-label', '3D view of the track. Drag to turn, W A S D to move.');
     this.labels.className = 'labels';
     this.labels.ariaHidden = 'true';
-    container.append(canvas, this.labels);
+    this.pivot.className = 'pivot';
+    this.pivot.hidden = true;
+    container.append(canvas, this.labels, this.pivot);
 
     this.updateTheme();
     const sun = new DirectionalLight('#fff6e6', 1.7);
@@ -101,12 +108,9 @@ export class Viewer {
     // Meshes never move, so their world matrices are set once.
     this.meshes.matrixWorldAutoUpdate = false;
 
-    // Before the controls: they zoom and pan by the distance to the target, so it is put as far away as what is under the cursor.
+    // Before the controls, which zoom by the distance to the target.
     this.aimBeforeZoom(canvas);
-    this.controls = new OrbitControls(this.camera, canvas);
-    this.controls.zoomToCursor = true;
-    // They turn around the middle of the screen. `listen` turns around what is under the cursor.
-    this.controls.enableRotate = false;
+    this.controls = createControls(this.camera, canvas);
     this.controls.addEventListener('change', () => { this.invalidate(); });
     this.camera.position.set(10, 8, 10);
     this.controls.update();
@@ -121,6 +125,7 @@ export class Viewer {
     this.surfaces = surfaces;
     this.meshes.clear();
     this.clearMarkers();
+    this.measuredAt.setScalar(Infinity);
     this.drawn = rows.filter((row) => isMesh(row.node)).map((row) => this.createMesh(row));
     for (const { mesh } of this.drawn) this.meshes.add(mesh);
     this.createMarkers(rows);
@@ -420,48 +425,59 @@ export class Viewer {
     this.controls.target.copy(this.camera.position).addScaledVector(this.camera.getWorldDirection(new Vector3()), distance);
   }
 
+  /** Aims the controls at the surface under the cursor. Over the sky they keep the last distance. */
+  private aim(x: number, y: number): Vector3 | undefined {
+    const point = this.surfaceAt(x, y);
+    if (point) aimAt(this.camera, this.controls.target, point);
+    return point;
+  }
+
   private aimBeforeZoom(canvas: HTMLCanvasElement): void {
-    const fingers = new Map<number, PointerEvent>();
-    const aim = (x: number, y: number) => {
-      const point = this.controls.enabled ? this.surfaceAt(x, y) : undefined;
-      if (point) this.keepTarget(this.camera.position.distanceTo(point));
-      return point;
-    };
     let last: { x: number; y: number; time: number; point: Vector3 | undefined } | undefined;
     canvas.addEventListener('wheel', ({ clientX: x, clientY: y, timeStamp: time }) => {
-      // Zooming keeps the point under the cursor, so a long scroll needs to find it once.
-      if (last?.point && time - last.time < 300 && Math.hypot(x - last.x, y - last.y) < 3 && this.controls.enabled) {
-        this.keepTarget(this.camera.position.distanceTo(last.point));
+      if (!this.controls.enabled) return;
+      // Zooming keeps the point under the cursor, so a long scroll needs to find it once. That takes about 10 ms on a large track.
+      if (last?.point && time - last.time < 300 && Math.hypot(x - last.x, y - last.y) < 3 && this.pressed.size === 0) {
+        aimAt(this.camera, this.controls.target, last.point);
         last.time = time;
-      } else last = { x, y, time, point: aim(x, y) };
+      } else last = { x, y, time, point: this.aim(x, y) };
     }, { capture: true, passive: true });
-    canvas.addEventListener('pointerdown', (event) => {
-      if (event.pointerType !== 'touch') return;
-      fingers.set(event.pointerId, event);
-      const [a, b] = [...fingers.values()];
-      if (a && b) aim((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2);
-    }, { capture: true });
-    for (const type of ['pointerup', 'pointercancel'] as const) window.addEventListener(type, ({ pointerId }) => { fingers.delete(pointerId); });
   }
 
   private listen(canvas: HTMLCanvasElement): void {
     let down: { x: number; y: number; moved: boolean; around?: Vector3 | undefined } | undefined;
+    const fingers = new Map<number, PointerEvent>();
+    const release = () => {
+      down = undefined;
+      this.pivot.hidden = true;
+    };
     canvas.addEventListener('pointerdown', (event) => {
       canvas.focus();
-      down = event.isPrimary ? { x: event.clientX, y: event.clientY, moved: false } : undefined;
+      release();
+      if (event.isPrimary) {
+        fingers.clear();
+        down = { x: event.clientX, y: event.clientY, moved: false };
+      }
+      fingers.set(event.pointerId, event);
       if (!this.controls.enabled) canvas.setPointerCapture(event.pointerId);
-      // With a key held the controls pan.
-      else if (down && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
-        down.around = this.surfaceAt(event.clientX, event.clientY) ?? this.controls.target.clone();
-        this.keepTarget(this.camera.position.distanceTo(down.around));
+      else if (down) {
+        const point = this.markAt(event.clientX, event.clientY) ?? this.surfaceAt(event.clientX, event.clientY);
+        if (point) aimAt(this.camera, this.controls.target, point);
+        // With another button, or a key held, the controls pan.
+        if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey) down.around = point ?? this.controls.target.clone();
+      } else {
+        const [a, b] = [...fingers.values()];
+        if (a && b) this.aim((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2);
       }
     });
     canvas.addEventListener('webglcontextlost', () => { this.onLost(); });
     canvas.addEventListener('pointermove', (event) => {
+      if (fingers.has(event.pointerId)) fingers.set(event.pointerId, event);
       if (!down || !event.isPrimary) return;
       if (Math.hypot(event.clientX - down.x, event.clientY - down.y) > 4) down.moved = true;
       if (this.controls.enabled) {
         if (!down.around) return;
+        if (down.moved && this.pivot.hidden) this.showPivot(down.around);
         const perPixel = 2 * Math.PI / canvas.clientHeight, distance = this.distance();
         turnAround(this.camera, down.around, -event.movementX * perPixel, -event.movementY * perPixel);
         this.keepTarget(distance);
@@ -478,7 +494,12 @@ export class Viewer {
     });
     canvas.addEventListener('pointerup', (event) => {
       if (down && !down.moved && event.button === 0) this.onSelect(this.pick(event));
-      down = undefined;
+      fingers.delete(event.pointerId);
+      release();
+    });
+    canvas.addEventListener('pointercancel', (event) => {
+      fingers.delete(event.pointerId);
+      release();
     });
     canvas.addEventListener('keydown', (event) => {
       if (event.code in WALK && !event.metaKey && !event.ctrlKey) this.pressed.add(event.code);
@@ -489,6 +510,14 @@ export class Viewer {
       this.fast = event.shiftKey;
     });
     canvas.addEventListener('blur', () => { this.pressed.clear(); });
+  }
+
+  /** It stays there while the camera turns. */
+  private showPivot(point: Vector3): void {
+    const { x, y } = point.clone().project(this.camera);
+    this.pivot.style.left = `${(x + 1) * 50}%`;
+    this.pivot.style.top = `${(1 - y) * 50}%`;
+    this.pivot.hidden = false;
   }
 
   private walk(seconds: number): void {
@@ -508,9 +537,60 @@ export class Viewer {
     return ray;
   }
 
-  /** Undefined over the sky. shortcut: the gaps between leaves count as the tree, which matters little from a distance. */
+  private visibleMeshes(): Mesh<BufferGeometry, Material>[] {
+    return this.drawn.filter(({ mesh }) => mesh.visible).map(({ mesh }) => mesh);
+  }
+
+  /** The place of the label or marker there. Zooming does not use it, since it may be beside or above the surface. */
+  private markAt(x: number, y: number): Vector3 | undefined {
+    const ray = this.rayAt(x, y);
+    ray.params.Line2 = { threshold: 8 };
+    const mark = this.marks.find(({ label }) => {
+      const box = label.getBoundingClientRect();
+      return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+    }) ?? this.marks.find(({ object }) => object.visible && ray.intersectObject(object).length > 0);
+    return mark?.at.clone();
+  }
+
+  /** The first surface that is really drawn there. Undefined over the sky. */
   private surfaceAt(x: number, y: number): Vector3 | undefined {
-    return this.rayAt(x, y).intersectObjects(this.drawn.filter(({ mesh }) => mesh.visible).map(({ mesh }) => mesh))[0]?.point;
+    const hits = this.rayAt(x, y).intersectObjects<Mesh<BufferGeometry, Material>>(this.visibleMeshes());
+    return hits.find(({ object }) => !this.isHole(object, x, y))?.point;
+  }
+
+  /** Whether the texture is see-through there, as between leaves and in a fence. Draws the mesh alone in one pixel to find out. */
+  private isHole({ geometry, material, matrixWorld }: Mesh<BufferGeometry, Material>, x: number, y: number): boolean {
+    if (!(material instanceof MeshLambertMaterial) || !material.map || (material.alphaTest === 0 && !material.transparent)) return false;
+    const { left, top, width, height } = this.renderer.domElement.getBoundingClientRect();
+    PROBE.map = material.map;
+    PROBE.alphaTest = material.alphaTest || 0.1;
+    PROBE.side = material.side;
+    const mesh = new Mesh(geometry, PROBE);
+    mesh.matrixAutoUpdate = false;
+    mesh.matrix.copy(matrixWorld);
+    const alpha = this.renderer.getClearAlpha(), pixel = new Uint8Array(4);
+    this.camera.setViewOffset(width, height, x - left - 0.5, y - top - 0.5, 1, 1);
+    this.renderer.setClearAlpha(0);
+    this.renderer.setRenderTarget(PIXEL);
+    this.renderer.render(mesh, this.camera);
+    this.renderer.readRenderTargetPixels(PIXEL, 0, 0, 1, 1, pixel);
+    this.renderer.setRenderTarget(null);
+    this.renderer.setClearAlpha(alpha);
+    this.camera.clearViewOffset();
+    return pixel[3] === 0;
+  }
+
+  /** The height decides how close things can be to the camera. Finding it takes a while on a large track, so not on every frame. */
+  private measureHeight(time: number): void {
+    const { position } = this.camera;
+    if (position.distanceTo(this.measuredAt) <= Math.min(this.height, 100) * 0.1) return;
+    if (time - this.lastMeasured < 200) {
+      this.invalidate();
+      return;
+    }
+    this.height = new Raycaster(position, new Vector3(0, -1, 0)).intersectObjects(this.visibleMeshes())[0]?.distance ?? Infinity;
+    this.measuredAt.copy(position);
+    this.lastMeasured = time;
   }
 
   private pick(event: PointerEvent): Row | undefined {
@@ -523,7 +603,7 @@ export class Viewer {
     };
     // Markers are drawn over everything, so they are also hit first.
     return hit(this.marks.filter(({ object }) => object.visible).map(({ object }) => object))
-      ?? hit(this.drawn.filter(({ mesh }) => mesh.visible).map(({ mesh }) => mesh));
+      ?? hit(this.visibleMeshes());
   }
 
   private resize(): void {
@@ -543,8 +623,9 @@ export class Viewer {
     this.dirty = false;
 
     const eye = this.camera.position;
-    // Close to the eye only when looking at something close: it keeps depth precise far away.
-    this.camera.near = Math.max(0.1, Math.min(5, this.distance() * 0.005));
+    // As far out as possible, since it keeps depth precise far away. Near the ground there are things close by, also when looking far.
+    this.measureHeight(time);
+    this.camera.near = Math.max(0.1, Math.min(5, Math.min(this.height, this.distance()) * 0.05));
     this.camera.updateProjectionMatrix();
     for (const { row, mesh, shown, lod } of this.drawn) {
       const distance = lod && this.useLod ? eye.distanceTo(lod.center) : 0;
@@ -592,6 +673,9 @@ function isWithin(row: Row, top: Row): boolean {
 }
 
 const WHITE = new Color('#ffffff');
+/** For `isHole`. */
+const PROBE = new MeshBasicMaterial();
+const PIXEL = new WebGLRenderTarget(1, 1);
 /** Colours come from `updateTheme`. */
 const OVER = { depthTest: false, transparent: true };
 /**

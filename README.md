@@ -22,7 +22,7 @@ bottom, or in the middle when there is nothing to show.
 
 | Action | How |
 | --- | --- |
-| Turn, zoom, pan | Drag, scroll, right drag. On a touch screen: one finger, pinch, two fingers. Zooming goes to, and turning goes around, what is under the cursor |
+| Turn, zoom, pan | Drag, scroll, right drag. On a touch screen: one finger, pinch, two fingers |
 | Move | W A S D, and Q / E for down / up. Shift is faster. Click the 3D view first |
 | Look around from where you are | Choose Fly, then drag |
 | Select | Click in the 3D view or the tree. A click in the tree also moves the camera there |
@@ -31,6 +31,9 @@ bottom, or in the middle when there is nothing to show.
 | Clear the selection | Deselect, Esc, or a click on the background |
 | Tree by keyboard | Arrow keys, Home, End, and Space to hide or show |
 
+- **The camera follows what is under the cursor.** Zooming goes to it and stops half a metre away, turning goes around it, and panning keeps it under the
+  cursor. Press a label to turn around its object. Zooming does not go through anything you can see, so to get past a roof, hide it or move
+  with W.
 - **Arrows** are spawns: the arrow is local +Z (driving direction), the green bar local +Y. **Red lines** are timing gates from
   `_L` to `_R`.
 - **Invisible in game** shows meshes the game never draws, such as collision walls.

@@ -260,9 +260,6 @@ single peaks from different runs should not be compared.
 - **Physical and Visual switch the surfaces of the legend**: No physics is Visual, and the rest is Physical. With one state they cannot disagree.
 - **What the game does not draw is not in the note about what is hidden.** That is how a track starts, and it has a switch.
 - **N, P and H, since W A S D Q E move the camera.** They do nothing in a field or a list.
-- **Zooming goes to the surface under the cursor, and turning goes around it.** `OrbitControls` zooms in steps of the distance to its target and turns
-  around it, and the target started in the middle of the track. The target is now put as far away as that surface before each zoom and pan, and the
-  turning is our own (`orbit.ts`). Over the sky the last distance is used. The gaps between leaves count as the tree.
 - **The grouping is shared with the agent report** (`problems.ts`). The output of the command line is the same as before, byte for byte apart from the time.
 - **Theme, LOD and the buttons to open a track are behind More**, so the toolbar is one row at 1440. They are seldom used: Reload and a drop do the same job as the buttons.
 - **A step asked for while a layout is on its way in counts.** The last finding asked for is the one shown.
@@ -270,3 +267,24 @@ single peaks from different runs should not be compared.
 
 **Measured** 16 December 2026 on the local track: `gatebil` turns at 60 fps with a mesh selected, textured and surfaces, both themes. Selecting the mesh
 with most triangles (72,496) blocks the page for 53 to 112 ms. Page memory is 312 to 313 MB after each of five reloads.
+
+### Camera
+
+`OrbitControls` zooms, pans and turns by the distance to its target, which was the middle of the track. So the camera could never travel farther than that
+distance: it stopped early over ground behind the target, and went through ground in front of it.
+
+- **The target is as deep in the picture as what is under the cursor**, set before each zoom and pan. Then zooming slows down towards the surface and panning
+  follows the cursor exactly. It is straight ahead, so setting it moves nothing.
+- **Turning is our own (`orbit.ts`)**, around the point under the cursor when the button was pressed. The controls can only turn around the middle of the
+  screen. Yaw is around world Y, so the horizon is level, and pitch stops just before straight up and down. A small ring shows the point.
+- **A label or marker that is pressed is the point to turn around**, but zooming looks for surfaces only: a gate line hangs beside the ground it crosses.
+- **Over the sky the last distance counts**, straight ahead. There is nothing better to go by.
+- **Zooming stops 0.5 m from a surface and never goes through it.** Going through a roof with one more step would also go through the ground. Hide the roof
+  or use W.
+- **Gaps in a texture are not a surface**, so a kerb can be reached through a fence or between leaves. A mesh with a see-through texture is drawn alone in one
+  pixel to find out. Selecting does not do this, and still picks the fence.
+- **Zooming out ends at 10 km.**
+- **`near` follows the height above what is below the camera**, and not only the distance looked at. Otherwise the ground at your feet is cut off when
+  the cursor is on a hill.
+- **One ray takes 8 to 21 ms on `gatebil`**, so there is one for each press and each scroll, not for each event, and at most five a second for the height.
+  Turning, zooming and walking stay at 60 fps, with a frame of 33 to 50 ms at the first zoom after opening.

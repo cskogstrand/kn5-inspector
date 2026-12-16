@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { scene } from '@kn5-inspector/test-fixtures';
+import { at, quad } from '../../../packages/validator/test/helpers.ts';
 import { twoLayouts, writeFolder } from './helpers.ts';
 
 const SAMPLE = join(import.meta.dirname, '../../../fixtures/blender-sample.kn5');
@@ -93,15 +95,66 @@ test('zooming and turning keep what is under the cursor', async ({ page }, info)
   for (let i = 0; i < 8; i++) await page.mouse.wheel(0, -120);
   await page.waitForTimeout(300);
   await expect(label).toBeVisible();
+  // The surface under the cursor stays, and the object is a little above it.
   expect(await drift()).toBeLessThan(25);
+
+  // Turning keeps the object that was pressed, however far it goes, and the press itself moves nothing.
+  const pressed = await place();
+  // With its focus ring from the start.
+  await page.locator('canvas').focus();
   const before = await page.locator('canvas').screenshot();
+  await page.mouse.move(pressed.x, pressed.y);
   await page.mouse.down();
-  await page.mouse.move(start.x + 90, start.y - 20, { steps: 10 });
-  await page.mouse.up();
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(100);
+  expect((await page.locator('canvas').screenshot()).equals(before)).toBe(true);
+  await expect(page.locator('.pivot')).toBeHidden();
+  for (const [x, y] of [[90, -20], [-200, 60], [150, 90]] as const) {
+    await page.mouse.move(pressed.x + x, pressed.y + y, { steps: 10 });
+    await page.waitForTimeout(100);
+    await expect(page.locator('.pivot')).toBeVisible();
+    const now = await place();
+    expect(Math.hypot(now.x - pressed.x, now.y - pressed.y)).toBeLessThan(1);
+  }
   expect((await page.locator('canvas').screenshot()).equals(before)).toBe(false);
-  await expect(label).toBeVisible();
-  expect(await drift()).toBeLessThan(25);
+  await page.mouse.up();
+  await expect(page.locator('.pivot')).toBeHidden();
   // A drag selects nothing.
   await expect(page.locator('.details')).toHaveCount(0);
 });
+
+// One pixel each.
+const CLEAR = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mOIqrBhAAADTQEPQYGBewAAAABJRU5ErkJggg==';
+const SOLID = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mOIqrD5DwAETAIOrM86LgAAAABJRU5ErkJggg==';
+
+for (const [what, image, isHidden, passes] of [
+  ['goes through the gaps of a fence', CLEAR, false, true], ['stops at what is in the way', SOLID, false, false], ['goes through what is hidden', SOLID, true, true],
+] as const) {
+  // Playwright divides by the pixel ratio when it plays a phone.
+  test(`zooming ${what}`, async ({ page, isMobile }) => {
+    // Two spawns 0.6 m apart, under a sheet 20 m up.
+    const buffer = Buffer.from(scene().texture('sheet.png', Buffer.from(image, 'base64')).material('road')
+      .material('sheet', { alphaTested: true, samplers: [{ name: 'txDiffuse', slot: 0, texture: 'sheet.png' }] })
+      .mesh('1ROAD_main', quad(0)).mesh('sheet', { ...quad(20, 60), materialId: 1 })
+      .base('AC_PIT_0', at(-0.3, 0, 0)).base('AC_PIT_1', at(0.3, 0, 0)).write());
+    await page.goto('/');
+    await page.locator('.welcome input[accept=".kn5"]').setInputFiles({ name: 'fence.kn5', mimeType: 'application/octet-stream', buffer });
+    await expect(page.locator('.stage')).toHaveAttribute('data-state', 'ready');
+    if (isHidden) await row(page, 'sheet').getByRole('button', { name: /^Hide/ }).click();
+    const labels = page.locator('.labels span:visible');
+    // From far away they are at the same place, and one label covers the other.
+    await expect(labels).toHaveCount(1);
+    const canvas = await page.locator('canvas').boundingBox();
+    const [, x, y] = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(await labels.evaluate((span) => span.style.transform)) ?? [];
+    await page.mouse.move((canvas?.x ?? 0) + Number(x), (canvas?.y ?? 0) + Number(y));
+    // The texture has to be there to have gaps.
+    await page.waitForTimeout(500);
+    let most = 0;
+    for (let round = 0; round < 75; round++) {
+      for (let i = 0; i < 2; i++) await page.mouse.wheel(0, isMobile ? -320 : -120);
+      await page.waitForTimeout(50);
+      most = Math.max(most, await labels.count());
+    }
+    // Both fit when the camera is a few metres away.
+    expect(most).toBe(passes ? 2 : 1);
+  });
+}
