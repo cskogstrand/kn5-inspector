@@ -13,8 +13,8 @@ One lead session orchestrates. Each step below runs in its own session.
 | 3 Viewer | `apps/web` | 2 | Done |
 | 4 Validation panel | `apps/web` | 3 | Done |
 | 4b UI pass and dark mode | `apps/web` | 4 | Done |
-| 5 Polish (optional) | `apps/web` | 4b | Christer decides |
-| 6 Final critique | Report only, then agreed fixes in `apps/web` | 4b, and 5 if chosen | Waiting |
+| 5 Reload, surface filter, agent report | `apps/web`, `apps/cli`, `packages/validator` | 4b | Started |
+| 6 Final critique | Report only, then agreed fixes in `apps/web` | 5 | Waiting |
 
 Steps 1 and 1b run in parallel because they share no files. The rest run in order, as the spec requires.
 A step is done when the spec's acceptance criteria for that phase are met and the lead has checked the result.
@@ -58,6 +58,14 @@ the spec's rule table**. In addition:
 - The panel shows the same findings as the CLI for the same folder: all layouts, not only the one on screen.
 - The chosen layout is shown first. Remaining files are loaded and validated in the background.
 - Clicking a finding in another layout switches layout before it jumps.
+
+## Decisions for step 5
+
+- **Reload** the same folder after an export, keeping layout, camera, selection and view settings.
+- **Surface filter:** hide or isolate a surface kind from the legend.
+- **Agent report:** Markdown to paste into an agent that works on the track in Blender. One shared formatter for the web UI and the
+  CLI. It must stand on its own: the agent sees neither this repo nor the app.
+- The rest of the spec's phase 5 (material panel, texture list) and other ideas are out of scope.
 
 ## Decisions for steps 4b and 6
 
