@@ -19,7 +19,7 @@ test('groups by severity, rule and what is shared, and keeps the order', () => {
     ['error', 1, [['R01', 1, [['layout b', 1]]]]],
     ['warning', 28, [['R10', 25, [['s.kn5, layout b', 25]]], ['R14', 3, [['a.kn5, all layouts', 1], ['b.kn5, all layouts', 1], ['a.kn5', 1]]]]],
   ]);
-  expect(groups[1]?.rules[0]?.title).toBe('Spawns have open ground below them');
+  expect(groups[1]?.rules[0]?.title).toBe('Roof over a spawn, or no ground below it');
   expect(groupFindings({ layouts: [''], findings: [finding({ layouts: [''] })] })[0]?.rules[0]?.blocks[0]?.where).toBe('');
 });
 

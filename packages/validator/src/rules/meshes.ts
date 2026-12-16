@@ -13,7 +13,7 @@ const keys = (surfaces: readonly Surface[]) => surfaces.map(({ key }) => `\`${ke
 // https://github.com/thesupersupersigma/rustyAC/blob/226a8cc7df5b/docs/map/track_surface.md
 // https://github.com/thesupersupersigma/rustyAC/blob/226a8cc7df5b/docs/port/tracks.md (stock tracks without a ROAD mesh)
 export const R12: Rule = {
-  id: 'R12', title: 'There is something to drive on', source: RA_SURFACE, scope: 'layout',
+  id: 'R12', title: 'Nothing to drive on', source: RA_SURFACE, scope: 'layout',
   check(scene) {
     // A mesh with no or several keys gets a default surface that counts as valid track (R13, R14).
     const drivable = physical(scene).some(({ surfaces: [only, ...more] }) =>
@@ -28,7 +28,7 @@ export const R12: Rule = {
 // https://github.com/thesupersupersigma/rustyAC/blob/226a8cc7df5b/docs/map/track_surface.md
 // https://assettocorsamods.net/goto/post?id=20391 (log text seen by a user)
 export const R13: Rule = {
-  id: 'R13', title: 'Physical meshes have a surface', source: RA_SURFACE, scope: 'layout',
+  id: 'R13', title: 'Physical mesh without a surface', source: RA_SURFACE, scope: 'layout',
   check(scene) {
     return physical(scene).filter(({ surfaces }) => surfaces.length === 0).map(({ at }): Draft => ({
       severity: 'warning', at,
@@ -41,7 +41,7 @@ export const R13: Rule = {
 // https://assettocorsamods.net/threads/build-your-first-track-basic-guide.12/
 // https://github.com/thesupersupersigma/rustyAC/blob/226a8cc7df5b/docs/map/track_surface.md
 export const R14: Rule = {
-  id: 'R14', title: 'Physical meshes match only one surface', source: RA_SURFACE, scope: 'layout',
+  id: 'R14', title: 'Physical mesh matches several surfaces', source: RA_SURFACE, scope: 'layout',
   check(scene) {
     return physical(scene).filter(({ surfaces }) => surfaces.length > 1).map(({ at, surfaces }): Draft => ({
       severity: 'warning', at,
@@ -54,7 +54,7 @@ export const R14: Rule = {
 // https://www.sites.google.com/site/hagn99/assettocorsa/modding/tracks/track-kn5
 // https://github.com/moppius/blender-assetto-corsa-tools/blob/5f0c163cd75f/exporter/node_writer.py (refuses to write it)
 export const R15: Rule = {
-  id: 'R15', title: 'Meshes have no children', source: HAGN_KN5, scope: 'file',
+  id: 'R15', title: 'Mesh has children', source: HAGN_KN5, scope: 'file',
   check({ nodes }) {
     return nodes.filter(({ node }) => node.kind !== 'base' && node.children.length > 0).map((at): Draft => ({
       severity: 'error', at,
@@ -68,7 +68,7 @@ const MAX_VERTICES = 65_536;
 // https://github.com/thesupersupersigma/rustyAC/blob/226a8cc7df5b/docs/map/track_surface.md (16-bit indices)
 // 60,000 is our own limit for "getting close".
 export const R16: Rule = {
-  id: 'R16', title: 'Vertex limit and valid indices', source: RA_SURFACE, scope: 'file',
+  id: 'R16', title: 'Vertex count at the limit, or invalid indices', source: RA_SURFACE, scope: 'file',
   check({ nodes }) {
     return nodes.flatMap((at): Draft[] => {
       if (at.node.kind === 'base') return [];
@@ -91,7 +91,7 @@ export const R16: Rule = {
 
 // Own sanity check, no outside source: docs/rules-research.md, R19.
 export const R19: Rule = {
-  id: 'R19', title: 'Meshes use a material that exists', source: OWN, scope: 'file',
+  id: 'R19', title: 'Mesh uses a material that does not exist', source: OWN, scope: 'file',
   check({ nodes, scene }) {
     return nodes.flatMap((at): Draft[] =>
       at.node.kind === 'base' || at.node.materialId < scene.materials.length ? [] : [{
@@ -104,7 +104,7 @@ export const R19: Rule = {
 // Own rule: docs/rules-research.md, R23. The guide tells people to hide AC_ objects, so those are skipped.
 // https://assettocorsamods.net/threads/build-your-first-track-basic-guide.12/
 export const R23: Rule = {
-  id: 'R23', title: 'Hidden meshes without physics', source: OWN, scope: 'file',
+  id: 'R23', title: 'Hidden mesh without physics', source: OWN, scope: 'file',
   check({ nodes }) {
     return nodes.flatMap((at): Draft[] => {
       const { node } = at;
@@ -117,7 +117,7 @@ export const R23: Rule = {
 
 // https://www.sites.google.com/site/hagn99/assettocorsa/modding/tracks/data/surfaces-ini
 export const R24: Rule = {
-  id: 'R24', title: 'The pit lane has a limiter surface', source: HAGN_SURFACES, scope: 'layout',
+  id: 'R24', title: 'No surface turns on the pit limiter', source: HAGN_SURFACES, scope: 'layout',
   check(scene) {
     const names = firstByName(scene.nodes);
     if (isAtoB(names) || ![...names.keys()].some((name) => numbered('AC_PIT').test(name))) return [];

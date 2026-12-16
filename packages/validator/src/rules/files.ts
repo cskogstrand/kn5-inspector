@@ -5,7 +5,7 @@ const list = (names: readonly string[]) => names.map((name) => `\`${name}\``).jo
 
 // What the game does with a missing texture was not found, hence a warning: docs/rules-research.md, R17.
 export const R17: Rule = {
-  id: 'R17', title: 'Textures exist in the file', source: OWN, scope: 'file',
+  id: 'R17', title: 'Texture is missing from the file', source: OWN, scope: 'file',
   check({ file, scene }) {
     const textures = new Set(scene.textures.map(({ name }) => name));
     const missing = new Map<string, Set<string>>();
@@ -23,7 +23,7 @@ export const R17: Rule = {
 
 // Own housekeeping rule: docs/rules-research.md, R18.
 export const R18: Rule = {
-  id: 'R18', title: 'Unused textures and materials', source: OWN, scope: 'file',
+  id: 'R18', title: 'Unused textures or materials', source: OWN, scope: 'file',
   check({ file, scene, nodes }) {
     const usedTextures = new Set(scene.materials.flatMap(({ samplers }) => samplers.map(({ texture }) => texture)));
     const usedMaterials = new Set(nodes.map(({ node }) => node.kind === 'base' ? -1 : node.materialId));
@@ -37,7 +37,7 @@ export const R18: Rule = {
 // https://github.com/thesupersupersigma/rustyAC/blob/226a8cc7df5b/docs/atlas/track.md
 // https://github.com/thesupersupersigma/rustyAC/blob/226a8cc7df5b/crates/rustyac-physics/src/track/loader.rs
 export const R20: Rule = {
-  id: 'R20', title: 'Model files exist', source: RA_ATLAS, scope: 'folder',
+  id: 'R20', title: 'Model file is missing or unused', source: RA_ATLAS, scope: 'folder',
   check({ name, layouts, unusedKn5 }) {
     const perLayout = layouts.flatMap((layout): Draft[] => {
       const at = { severity: 'error' as const, layouts: [layout.id] };
@@ -63,7 +63,7 @@ export const R20: Rule = {
 // https://assettocorsamods.net/threads/build-your-first-track-basic-guide.12/
 // Stock tracks break the guide's 15 characters for layouts and have hyphens: docs/rules-research.md, R21.
 export const R21: Rule = {
-  id: 'R21', title: 'Folder names', source: GUIDE, scope: 'folder',
+  id: 'R21', title: 'Folder name may cause problems', source: GUIDE, scope: 'folder',
   check({ name, layouts }) {
     const check = (what: string, value: string, ids: string[]): Draft[] => {
       const problems = [
@@ -79,7 +79,7 @@ export const R21: Rule = {
 // https://github.com/gro-ove/actools/blob/e5e5c94b8dee/AcManager.Tools/Objects/TrackObjectBase.cs
 // https://github.com/thesupersupersigma/rustyAC/blob/226a8cc7df5b/docs/atlas/track.md
 export const R22: Rule = {
-  id: 'R22', title: 'Track information and images', source: RA_ATLAS, scope: 'folder',
+  id: 'R22', title: 'Track information or images are missing', source: RA_ATLAS, scope: 'folder',
   check({ layouts, unlistedLayouts }) {
     return [
       ...layouts.flatMap(({ id, missing, uiError }): Draft[] => {

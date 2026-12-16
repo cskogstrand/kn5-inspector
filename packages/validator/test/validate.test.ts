@@ -95,7 +95,7 @@ Layouts: (main), b
 
 ## Warning
 
-### R13 Physical meshes have a surface
+### R13 Physical mesh without a surface
 
 Source: https://github.com/thesupersupersigma/rustyAC/blob/226a8cc7df5b/docs/map/track_surface.md
 

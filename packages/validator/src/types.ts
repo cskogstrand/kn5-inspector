@@ -41,6 +41,7 @@ export type FileScene = { file: string; scene: Kn5Scene; nodes: SceneNode[]; aud
 /** All kn5 files of a layout, in load order, as one scene. */
 export type LayoutScene = { layout: Layout; nodes: SceneNode[] };
 
+/** `title` names the problem, since it is the heading of the findings. */
 export type Rule = { id: string; title: string; source: string } & (
   | { scope: 'file'; check(file: FileScene): Draft[] }
   | { scope: 'layout'; check(scene: LayoutScene): Draft[] }

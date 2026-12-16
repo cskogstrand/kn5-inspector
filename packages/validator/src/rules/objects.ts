@@ -20,7 +20,7 @@ const spawnsOf = ({ nodes }: LayoutScene) =>
 // https://assettocorsamods.net/threads/build-your-first-track-basic-guide.12/
 // https://github.com/thesupersupersigma/rustyAC/blob/226a8cc7df5b/docs/port/tracks.md (stock tracks without a start grid)
 export const R01: Rule = {
-  id: 'R01', title: 'Required spawn and timing objects', source: GUIDE, scope: 'layout',
+  id: 'R01', title: 'Required spawns or gates are missing', source: GUIDE, scope: 'layout',
   check({ nodes }) {
     const names = firstByName(nodes);
     const none = (pattern: RegExp) => ![...names.keys()].some((name) => pattern.test(name));
@@ -50,7 +50,7 @@ export const R01: Rule = {
 
 // https://assettocorsamods.net/threads/build-your-first-track-basic-guide.12/
 export const R02: Rule = {
-  id: 'R02', title: 'Recommended minimum for a circuit', source: GUIDE, scope: 'layout',
+  id: 'R02', title: 'Not the objects recommended for a circuit', source: GUIDE, scope: 'layout',
   check({ nodes }) {
     const names = firstByName(nodes);
     if (isAtoB(names)) return [];
@@ -72,7 +72,7 @@ export const R02: Rule = {
 // https://www.sites.google.com/site/hagn99/assettocorsa/modding/tracks/track-kn5
 // https://github.com/thesupersupersigma/rustyAC/blob/226a8cc7df5b/crates/rustyac-physics/src/track/timing.rs (stops at a gap)
 export const R03: Rule = {
-  id: 'R03', title: 'Numbering from 0 without gaps or leading zeros', source: RA_TIMING, scope: 'layout',
+  id: 'R03', title: 'Numbering has gaps or leading zeros', source: RA_TIMING, scope: 'layout',
   check({ nodes }) {
     const names = firstByName(nodes);
     const findings: Draft[] = [];
@@ -99,7 +99,7 @@ export const R03: Rule = {
 
 // https://www.sites.google.com/site/hagn99/assettocorsa/modding/tracks/ui/ui_track-json
 export const R04: Rule = {
-  id: 'R04', title: 'Enough pits for `pitboxes`', source: HAGN_UI, scope: 'layout',
+  id: 'R04', title: 'Too few pits, or no usable `pitboxes`', source: HAGN_UI, scope: 'layout',
   check({ layout, nodes }) {
     if (layout.uiError !== undefined || layout.missing.some((path) => path.endsWith('ui_track.json'))) return []; // R22
     if (layout.pitboxes === undefined) {
@@ -115,7 +115,7 @@ export const R04: Rule = {
 
 // https://www.sites.google.com/site/hagn99/assettocorsa/modding/tracks/track-kn5
 export const R05: Rule = {
-  id: 'R05', title: 'As many starts as pits', source: HAGN_KN5, scope: 'layout',
+  id: 'R05', title: 'Fewer starts than pits', source: HAGN_KN5, scope: 'layout',
   check({ nodes }) {
     const names = firstByName(nodes);
     const starts = countFromZero(numbersOf(names.keys(), START));
@@ -130,7 +130,7 @@ export const R05: Rule = {
 // https://www.sites.google.com/site/hagn99/assettocorsa/modding/tracks/track-kn5
 // https://github.com/thesupersupersigma/rustyAC/blob/226a8cc7df5b/crates/rustyac-physics/src/track/timing.rs
 export const R06: Rule = {
-  id: 'R06', title: 'Gates have both `_L` and `_R`', source: HAGN_KN5, scope: 'layout',
+  id: 'R06', title: 'Gate without its `_L` or `_R`', source: HAGN_KN5, scope: 'layout',
   check({ nodes }) {
     const names = firstByName(nodes);
     return [...names].flatMap(([name, at]): Draft[] => {
@@ -147,7 +147,7 @@ export const R06: Rule = {
 // https://assettocorsamods.net/goto/post?id=20391 (AC_PIT_0.001)
 // https://github.com/thesupersupersigma/rustyAC/blob/226a8cc7df5b/docs/map/track_surface.md (AC_ nodes are hidden)
 export const R07: Rule = {
-  id: 'R07', title: 'Known `AC_` names', source: RA_SURFACE, scope: 'file',
+  id: 'R07', title: 'Unknown `AC_` name', source: RA_SURFACE, scope: 'file',
   check({ nodes, audioNodes }) {
     return nodes.flatMap((at): Draft[] => {
       const { name, kind } = at.node;
@@ -171,7 +171,7 @@ export const R07: Rule = {
 // https://assettocorsamods.net/threads/build-your-first-track-basic-guide.12/
 // https://github.com/thesupersupersigma/rustyAC/blob/226a8cc7df5b/crates/rustyac-physics/src/track/loader.rs
 export const R08: Rule = {
-  id: 'R08', title: 'Spawns are dummies', source: GUIDE, scope: 'layout',
+  id: 'R08', title: 'Spawn is a mesh, or exists twice', source: GUIDE, scope: 'layout',
   check({ nodes }) {
     const spawns = nodes.filter(({ node }) => isSpawn(node.name));
     const bases = spawns.filter(({ node }) => node.kind === 'base');
@@ -191,7 +191,7 @@ export const R08: Rule = {
 
 // https://assettocorsamods.net/threads/build-your-first-track-basic-guide.12/ (Y up, Z forward). Both limits are our own.
 export const R09: Rule = {
-  id: 'R09', title: 'Spawns stand upright', source: GUIDE, scope: 'file',
+  id: 'R09', title: 'Spawn does not stand upright', source: GUIDE, scope: 'file',
   check({ nodes }) {
     return nodes.flatMap((at): Draft[] => {
       if (at.node.kind !== 'base' || !isSpawn(at.node.name)) return [];
@@ -212,7 +212,7 @@ const ROOF_HEIGHT = 0.5;
 // https://github.com/thesupersupersigma/rustyAC/blob/226a8cc7df5b/crates/rustyac-physics/src/track/timing.rs
 // https://github.com/thesupersupersigma/rustyAC/blob/226a8cc7df5b/docs/atlas/track.md
 export const R10: Rule = {
-  id: 'R10', title: 'Spawns have open ground below them', source: RA_TIMING, scope: 'layout',
+  id: 'R10', title: 'Roof over a spawn, or no ground below it', source: RA_TIMING, scope: 'layout',
   check(scene) {
     const meshes = scene.nodes.filter(({ node }) => isPhysical(node));
     if (meshes.length === 0) return []; // R12
@@ -242,7 +242,7 @@ const REVERSED = 135;
 // https://assettocorsamods.net/threads/build-your-first-track-basic-guide.12/ (Z forward, _L on the driver's left)
 // https://github.com/thesupersupersigma/rustyAC/blob/226a8cc7df5b/docs/atlas/track.md (gates count in one direction)
 export const R11: Rule = {
-  id: 'R11', title: 'Start and gate 0 agree on the direction', source: RA_ATLAS, scope: 'layout',
+  id: 'R11', title: 'Start and gate 0 point in different directions', source: RA_ATLAS, scope: 'layout',
   check({ nodes }) {
     const bases = firstByName(nodes.filter(({ node }) => node.kind === 'base'));
     const start = bases.get('AC_START_0');
