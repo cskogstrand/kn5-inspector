@@ -16,7 +16,7 @@ const named = (name: string, file = 'a.kn5') => {
   if (!row) throw new Error(name);
   return row;
 };
-const all: Filter = { physical: true, visual: true, ac: true, undrawn: true, physics: false, hidden: new Set(), surfaceOff: new Set(), revealed: new Set() };
+const all: Filter = { ac: true, undrawn: true, physics: false, hidden: new Set(), surfaceOff: new Set(), revealed: new Set() };
 
 test('rows follow file order, so index is the validator\'s nodeIndex', () => {
   expect(rows.slice(0, 5).map((row) => [row.index, row.depth, row.label])).toEqual([
@@ -40,7 +40,7 @@ test('hiding a node or a group hides what is below it', () => {
   const shown = (filter: Partial<Filter>) => ['1ROAD_a', 'TREE_a', '1CONE', '1WALL_x'].filter((name) => isShown(named(name), { ...all, ...filter }));
   expect(shown({})).toEqual(['1ROAD_a', 'TREE_a', '1CONE', '1WALL_x']);
   expect(shown({ hidden: new Set([named('holder')]) })).toEqual(['1CONE', '1WALL_x']);
-  expect(shown({ physical: false })).toEqual(['TREE_a', '1CONE']);
+  expect(shown({ ac: false })).toEqual(['1ROAD_a', 'TREE_a', '1WALL_x']);
   expect(shown({ undrawn: false })).toEqual(['1ROAD_a', 'TREE_a', '1CONE']);
 });
 

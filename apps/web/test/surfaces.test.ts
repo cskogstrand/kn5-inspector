@@ -2,7 +2,7 @@ import { scene } from '@kn5-inspector/test-fixtures';
 import { BUILT_IN_SURFACES } from '@kn5-inspector/track-folder';
 import { expect, test } from 'vitest';
 import { buildRows, isShown, type Filter } from '../src/rows.ts';
-import { describeOff, describeSurface, onlyKind, rowsOfKinds, surfaceKind, surfaceLegend, toggleOnly, type SurfaceKind } from '../src/surfaces.ts';
+import { describeOff, describeSurface, onlyKind, rowsOfKinds, surfaceKind, surfaceLegend, toggleGroup, toggleOnly, type SurfaceKind } from '../src/surfaces.ts';
 
 const surface = (key: string, isPitlane = false) => ({ key, isValidTrack: true, isPitlane });
 const surfaces = [...BUILT_IN_SURFACES, surface('BOXES', true), surface('PIT'), surface('GRAVEL')];
@@ -40,7 +40,7 @@ test('the legend counts every kind, and names the keys of those that stand for s
 });
 
 test('physics that is invisible in game can be shown without the rest that is', () => {
-  const filter: Filter = { physical: true, visual: true, ac: true, undrawn: false, physics: true, hidden: new Set(), surfaceOff: new Set(), revealed: new Set() };
+  const filter: Filter = { ac: true, undrawn: false, physics: true, hidden: new Set(), surfaceOff: new Set(), revealed: new Set() };
   expect(rows.filter((row) => row.undrawn && isShown(row, filter)).map((row) => row.label)).toEqual(['1WALL_x']);
 });
 
@@ -48,7 +48,7 @@ test('kinds that are switched off hide their meshes, unless a finding shows one'
   const hiding = (...kinds: SurfaceKind[]) => rowsOfKinds(rows, surfaces, new Set(kinds));
   expect([...hiding('sand', 'pit')].map(({ label }) => label)).toEqual(['1SAND', '1BOXES']);
   expect(hiding('none').has(rows[0] as (typeof rows)[number])).toBe(false); // The file itself is no mesh.
-  const all: Filter = { physical: true, visual: true, ac: true, undrawn: true, physics: false, hidden: new Set(), surfaceOff: hiding('sand'), revealed: new Set() };
+  const all: Filter = { ac: true, undrawn: true, physics: false, hidden: new Set(), surfaceOff: hiding('sand'), revealed: new Set() };
   const sand = rows.find(({ label }) => label === '1SAND') as (typeof rows)[number];
   expect(isShown(sand, all)).toBe(false);
   expect(isShown(sand, { ...all, revealed: new Set([sand]) })).toBe(true);
@@ -61,4 +61,25 @@ test('one kind can be shown alone, and the same button brings the rest back', ()
   expect(toggleOnly(road, 'road').size).toBe(0);
   expect(describeOff(new Set())).toBeUndefined();
   expect(describeOff(new Set(['pit', 'grass']))).toBe('Hidden: GRASS, Pit lane');
+});
+
+test('Physical and Visual switch the kinds of the legend', () => {
+  const physical = toggleGroup(new Set(), 'physical');
+  expect([...rowsOfKinds(rows, surfaces, physical)].some(({ group }) => group !== 'physical')).toBe(false);
+  expect([physical.size, physical.has('none')]).toEqual([8, false]);
+  expect([...toggleGroup(physical, 'visual')]).toHaveLength(9);
+  expect(toggleGroup(physical, 'physical').size).toBe(0);
+  // With only some of it off, the first click brings it back.
+  expect([...toggleGroup(new Set(['sand', 'none']), 'physical')]).toEqual(['none']);
+  // AC objects have a switch of their own.
+  const cone = buildRows([{ file: 'c' }], new Map([['c', scene().material('m').base('AC_POBJECT_0', undefined, (nodes) => nodes.mesh('1ROAD_x')).build()]]));
+  expect(rowsOfKinds(cone, surfaces, physical).size).toBe(0);
+});
+
+test('one line says everything that is hidden', () => {
+  const physical = toggleGroup(new Set(), 'physical');
+  expect(describeOff(physical)).toBe('Hidden: Physical');
+  expect(describeOff(new Set(['none', 'sand']), false, 1)).toBe('Hidden: SAND, Visual, AC objects, 1 object');
+  expect(describeOff(new Set(), true, 3)).toBe('Hidden: 3 objects');
+  expect(describeOff(toggleOnly(new Set(), 'road'), true, 2)).toBe('Only ROAD is shown. Also hidden: 2 objects');
 });

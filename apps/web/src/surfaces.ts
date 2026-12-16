@@ -43,9 +43,19 @@ export function describeSurface(node: Kn5Node, surfaces: readonly Surface[]): st
   return `${keys.join()}${kind === 'pit' ? ' (pit lane)' : kind === 'custom' ? ' (custom)' : ''}`;
 }
 
-/** The meshes of these kinds. */
+/** What Physical and Visual stand for. They switch kinds, so they cannot say something else than the legend. */
+export const GROUP_KINDS = { physical: SURFACE_KINDS.filter((kind) => kind !== 'none'), visual: ['none'] } as const satisfies Record<string, readonly SurfaceKind[]>;
+
+/** Switches all of a group off, or on when any of it is off. */
+export function toggleGroup(off: ReadonlySet<SurfaceKind>, group: keyof typeof GROUP_KINDS): Set<SurfaceKind> {
+  const kinds: readonly SurfaceKind[] = GROUP_KINDS[group];
+  const isOn = kinds.every((kind) => !off.has(kind));
+  return new Set([...[...off].filter((kind) => !kinds.includes(kind)), ...(isOn ? kinds : [])]);
+}
+
+/** The meshes of these kinds. Those of AC objects have their own switch. */
 export function rowsOfKinds(rows: readonly Row[], surfaces: readonly Surface[], kinds: ReadonlySet<SurfaceKind>): Set<Row> {
-  return new Set(kinds.size === 0 ? [] : rows.filter(({ node }) => isMesh(node) && kinds.has(surfaceKind(node, surfaces))));
+  return new Set(kinds.size === 0 ? [] : rows.filter(({ node, group }) => isMesh(node) && group !== 'ac' && kinds.has(surfaceKind(node, surfaces))));
 }
 
 /** The only kind that is not switched off. */
@@ -54,11 +64,15 @@ export const onlyKind = (off: ReadonlySet<SurfaceKind>) => off.size === SURFACE_
 /** Switches off every other kind, or all on again when that is how it was. */
 export const toggleOnly = (off: ReadonlySet<SurfaceKind>, kind: SurfaceKind) => new Set(onlyKind(off) === kind ? [] : SURFACE_KINDS.filter((other) => other !== kind));
 
-/** What is switched off, in words. Undefined when nothing is. */
-export function describeOff(off: ReadonlySet<SurfaceKind>): string | undefined {
-  if (off.size === 0) return undefined;
+/** Everything someone has hidden, in words. Undefined when nothing is. What the game does not draw is not among it: that is how a track starts. */
+export function describeOff(off: ReadonlySet<SurfaceKind>, ac = true, objects = 0): string | undefined {
+  const isOff = (kinds: readonly SurfaceKind[]) => kinds.every((kind) => off.has(kind));
+  const rest = [...(ac ? [] : ['AC objects']), ...(objects > 0 ? [objects === 1 ? '1 object' : `${objects} objects`] : [])];
   const only = onlyKind(off);
-  return only ? `Only ${SURFACE_STYLES[only].label} is shown` : `Hidden: ${SURFACE_KINDS.filter((kind) => off.has(kind)).map((kind) => SURFACE_STYLES[kind].label).join(', ')}`;
+  if (only && only !== 'none') return `Only ${SURFACE_STYLES[only].label} is shown${rest.length > 0 ? `. Also hidden: ${rest.join(', ')}` : ''}`;
+  const physical = isOff(GROUP_KINDS.physical) ? ['Physical'] : GROUP_KINDS.physical.filter((kind) => off.has(kind)).map((kind) => SURFACE_STYLES[kind].label);
+  const hidden = [...physical, ...(isOff(GROUP_KINDS.visual) ? ['Visual'] : []), ...rest];
+  return hidden.length > 0 ? `Hidden: ${hidden.join(', ')}` : undefined;
 }
 
 export type LegendLine = { kind: SurfaceKind; count: number; undrawn: number; keys: string[] };

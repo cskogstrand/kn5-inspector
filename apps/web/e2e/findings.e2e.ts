@@ -77,6 +77,34 @@ test('shows and exports what the command line finds, and jumps to another layout
   expect(errors).toEqual([]);
 });
 
+test('one note says everything that is hidden, and the legend agrees with the switches', async ({ page, isMobile }, info) => {
+  await open(page, writeFolder(info, 'Two', twoLayouts()));
+  const show = async (name: string) => {
+    if (isMobile) await page.getByRole('button', { name: 'View', exact: true }).click();
+    await page.getByRole('checkbox', { name, exact: true }).click();
+    if (isMobile) await page.keyboard.press('Escape');
+  };
+  const note = page.locator('.off-note');
+  await page.getByRole('button', { name: 'Tree', exact: true }).click();
+  await page.getByLabel('Search nodes by name').fill('GRASS_look');
+  await page.getByRole('treeitem', { name: 'GRASS_look' }).getByRole('button', { name: /^Hide/ }).click({ force: true });
+  await expect(note).toContainText('Hidden: 1 object');
+  await show('AC objects');
+  await show('Physical');
+  await expect(note).toContainText('Hidden: Physical, AC objects, 1 object');
+  await page.getByRole('button', { name: 'Surfaces', exact: true }).click();
+  if (isMobile) await page.locator('.legend summary').click();
+  const road = page.locator('.legend').getByRole('checkbox', { name: /^ROAD/ });
+  await expect(road).not.toBeChecked();
+  await road.click();
+  await expect(page.getByRole('checkbox', { name: 'Physical', exact: true, includeHidden: true })).toHaveJSProperty('indeterminate', true);
+  await page.screenshot({ path: info.outputPath('hidden.png') });
+  await note.getByRole('button', { name: 'Show all' }).click();
+  await expect(note).toHaveCount(0);
+  await expect(page.getByRole('checkbox', { name: 'Physical', exact: true, includeHidden: true })).toBeChecked();
+  await expect(page.getByRole('treeitem', { name: 'GRASS_look' })).not.toHaveClass('off');
+});
+
 test('the agent report is the one from the command line, and can leave out info', async ({ page, context }, info) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const folder = writeFolder(info, 'Two', twoLayouts());

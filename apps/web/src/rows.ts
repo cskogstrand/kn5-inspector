@@ -22,12 +22,13 @@ export type Row = {
   material: Kn5Material | undefined;
 };
 
-export type Filter = Record<Group, boolean> & {
+export type Filter = {
+  ac: boolean;
   undrawn: boolean;
   /** Also show undrawn meshes that have physics. */
   physics: boolean;
   hidden: ReadonlySet<Row>;
-  /** Meshes of a surface that is switched off in the legend. */
+  /** Meshes of a surface that is switched off, in the legend or with Physical or Visual. */
   surfaceOff: ReadonlySet<Row>;
   /** Shown whatever the rest says. */
   revealed: ReadonlySet<Row>;
@@ -65,7 +66,7 @@ export function buildRows(models: readonly Pick<Model, 'file' | 'path' | 'placem
 export function isShown(row: Row, filter: Filter): boolean {
   if (filter.revealed.has(row)) return true;
   if (filter.surfaceOff.has(row)) return false;
-  if (row.group && !filter[row.group]) return false;
+  if (row.group === 'ac' && !filter.ac) return false;
   if (row.undrawn && !filter.undrawn && !(filter.physics && isPhysical(row.node))) return false;
   for (let at: Row | undefined = row; at; at = at.parent) if (filter.hidden.has(at)) return false;
   return true;

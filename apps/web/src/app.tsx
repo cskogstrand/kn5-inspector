@@ -11,7 +11,7 @@ import { Legend } from './legend.tsx';
 import { Findings, type Validation } from './panel.tsx';
 import { buildRows, listRows, type Filter, type Row } from './rows.ts';
 import { textureSource } from './textures.ts';
-import { describeOff, rowsOfKinds, toggleOnly, type SurfaceKind } from './surfaces.ts';
+import { describeOff, GROUP_KINDS, rowsOfKinds, toggleGroup, toggleOnly, type SurfaceKind } from './surfaces.ts';
 import { applyTheme, parseTheme, readTheme } from './theme.ts';
 import { Tree } from './tree.tsx';
 import { findAgain, isSameTrack, remember, type KeptView } from './view.ts';
@@ -21,14 +21,16 @@ type Opened = { session: TrackSession; track: TrackFolder; isFolder: boolean; sc
 
 const MODES: [Mode, string][] = [['textured', 'Textured'], ['wireframe', 'Wireframe'], ['material', 'Materials'], ['surface', 'Surfaces']];
 const CAMERAS: [CameraMode, string][] = [['orbit', 'Orbit'], ['fly', 'Fly']];
-const SHOW: ['physical' | 'visual' | 'ac' | 'undrawn', string, string][] = [
+const GROUPS: [keyof typeof GROUP_KINDS, string, string][] = [
   ['physical', 'Physical', 'Meshes with a surface number, such as 1ROAD'],
   ['visual', 'Visual', 'Meshes without physics'],
+];
+const SHOW: ['ac' | 'undrawn', string, string][] = [
   ['ac', 'AC objects', 'Spawns, timing gates and other AC_ objects'],
   ['undrawn', 'Invisible in game', 'Meshes that are inactive, not visible or not renderable'],
 ];
 const NO_SURFACES: readonly Surface[] = [];
-const ALL: Filter = { physical: true, visual: true, ac: true, undrawn: false, physics: false, hidden: new Set(), surfaceOff: new Set(), revealed: new Set() };
+const ALL: Filter = { ac: true, undrawn: false, physics: false, hidden: new Set(), surfaceOff: new Set(), revealed: new Set() };
 
 export function App() {
   const stage = useRef<HTMLDivElement>(null);
@@ -46,7 +48,7 @@ export function App() {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<ReadonlySet<Row>>(new Set());
   const [filter, setFilter] = useState(ALL);
-  /** Switched off in the legend, in every mode. */
+  /** Switched off in the legend or with Physical and Visual, in every mode. */
   const [kindsOff, setKindsOff] = useState<ReadonlySet<SurfaceKind>>(new Set());
   const [mode, setMode] = useState<Mode>('textured');
   const [camera, setCamera] = useState<CameraMode>('orbit');
@@ -296,7 +298,7 @@ export function App() {
     setKindsOff(kinds);
     setFilter((before) => ({ ...before, revealed: new Set() }));
   };
-  const off = describeOff(kindsOff);
+  const off = describeOff(kindsOff, filter.ac, filter.hidden.size);
   const isEmpty = !source && !progress;
   /** Opened, but there is nothing in the 3D view. The reason goes where people look. */
   const isBlank = !isEmpty && !progress && rows.length === 0;
@@ -330,6 +332,14 @@ export function App() {
         <div class="view" id="view" popover={isNarrow ? 'auto' : undefined}>
           <Choice label="Camera" options={CAMERAS} value={camera} onChange={setCamera} />
           <div class="checks" role="group" aria-label="Show">
+            {GROUPS.map(([key, label, title]) => {
+              const count = GROUP_KINDS[key].filter((kind) => kindsOff.has(kind)).length;
+              return (
+                <label key={key} title={title}>
+                  <input type="checkbox" checked={count === 0} indeterminate={count > 0 && count < GROUP_KINDS[key].length} onChange={() => { switchKinds(toggleGroup(kindsOff, key)); }} />{label}
+                </label>
+              );
+            })}
             {SHOW.map(([key, label, title]) => (
               <label key={key} title={title}>
                 <input type="checkbox" checked={filter[key]} onChange={() => { setFilter({ ...filter, [key]: !filter[key] }); }} />{label}
@@ -364,7 +374,7 @@ export function App() {
           <div class="corner">
             {/* In every mode, or nobody would know why something is missing. */}
             <div role="status">
-              {off && <div class="off-note"><span>{off}</span><button type="button" onClick={() => { switchKinds(new Set()); }}>Show all</button></div>}
+              {off && <div class="off-note"><span>{off}</span><button type="button" onClick={() => { switchKinds(new Set()); setFilter((before) => ({ ...before, ac: true, hidden: new Set() })); }}>Show all</button></div>}
             </div>
             {mode === 'surface' && (
               <Legend rows={rows} surfaces={surfaces} isFolder={opened?.isFolder ?? false} off={kindsOff}
