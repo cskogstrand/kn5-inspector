@@ -2,6 +2,8 @@
 
 Researched 16 December 2026. Input for step 2. The spec is not edited; the changes below are proposals.
 
+**Decided by Christer, 16 December 2026:** R13 and R14 are Warnings.
+
 ## Proposed spec changes
 
 Confidence: **high** = two decompilation-based projects or a stock track agree, **medium** = one good source, **low** = inference.
