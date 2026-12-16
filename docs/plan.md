@@ -11,8 +11,8 @@ One lead session orchestrates. Each step below runs in its own session.
 | 1b Rule research | `docs/rules-research.md` | – | Done |
 | 2 Validator + CLI | `packages/track-folder`, `packages/validator`, `apps/cli` | 1, 1b | Done |
 | 3 Viewer | `apps/web` | 2 | Done |
-| 4 Validation panel | `apps/web` | 3 | Started |
-| 4b UI pass and dark mode | `apps/web` | 4 | Waiting |
+| 4 Validation panel | `apps/web` | 3 | Done |
+| 4b UI pass and dark mode | `apps/web` | 4 | Started |
 | 5 Polish (optional) | `apps/web` | 4b | Christer decides |
 | 6 Final critique | Report only, then agreed fixes in `apps/web` | 4b, and 5 if chosen | Waiting |
 
