@@ -81,7 +81,8 @@ The critique scored the app 25/40 with no blockers. Christer chose to fix all P1
 - **Findings panel** groups repeated findings into problems like the agent report, and shows how to fix each rule.
 - **Jumps** keep the current view mode, but mark the mesh clearly in all of them.
 - **After a reload** the app says what is fixed, new and unchanged. There is no way to mark a finding as accepted.
-- **Camera:** zoom and rotation follow the surface being looked at, not the centre of the track. Found by Christer while testing.
+- **Camera:** zoom goes towards the surface under the cursor, and rotation turns around the point under the cursor when the button is
+  pressed. Neither depends on the centre of the track. Found by Christer while testing.
 
 ## Toolchain
 
