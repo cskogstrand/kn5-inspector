@@ -243,3 +243,25 @@ These are the colours as written. The light in the 3D view makes faces that turn
 **The higher peak in step 4b** has no cause in the code that was found. Sampled every 60 ms, the builds before and after it follow the same curve and peak at 1,216 to
 1,276 MB and 1,216 to 1,298 MB, and hold the same 289 MB afterwards. Sampled every 100 ms they differed (1,016 to 1,208 and 1,326 to 1,343 MB), so
 single peaks from different runs should not be compared.
+
+## Fixes after the critique (step 7)
+
+- **A report without findings is only a pass when every rule ran.** The tab says "incomplete" or "not checked" otherwise, also for a single kn5, where the
+  rules about the folder never run.
+- **The selection is a fill, weaker through what covers it, and an outline with a white edge.** No single colour stands out from every texture,
+  material and surface. The box is left for groups with several meshes, and for meshes above 100,000 triangles, where finding the edges takes too long.
+- **A group with one mesh is marked as that mesh**, since the Blender exporters make one for each object.
+- **Findings are paired one to one after a reload**, by rule, file, object and the layouts that were checked both times. The closest match goes first, so
+  with two objects of the same name and path the right one is left over. Without an object, the names in the message say what it is about.
+- **The other object of a finding, such as the roof, does not make it another one.** A new roof over the same spawn is the same finding.
+- **A rename is one fixed and one new.** Nothing in the file says that it is the same object.
+- **A rule that was skipped for the file or layout of a finding says nothing about it**, so it is "could not be checked again". This reads the names in the
+  reason of `skipped`. The next check is compared with the last one that was at least as complete.
+- **Physical and Visual switch the surfaces of the legend**: No physics is Visual, and the rest is Physical. With one state they cannot disagree.
+- **What the game does not draw is not in the note about what is hidden.** That is how a track starts, and it has a switch.
+- **N, P and H, since W A S D Q E move the camera.** They do nothing in a field or a list.
+- **The grouping is shared with the agent report** (`problems.ts`). The output of the command line is the same as before, byte for byte apart from the time.
+- **Low and wide windows get the panel at the side**: at 720 x 450, which is 1440 x 900 at 200% zoom, the findings are 323 px high and were 73.
+
+**Measured** 16 December 2026 on the local track: `gatebil` turns at 60 fps with a mesh selected, textured and surfaces, both themes. Selecting the mesh
+with most triangles (72,496) blocks the page for 53 to 112 ms. Page memory is 312 to 313 MB after each of five reloads.

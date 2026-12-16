@@ -17,7 +17,8 @@ corepack pnpm dev     # then open the address it prints
 ```
 
 Drop a track folder, or one or more `.kn5` files, or use the buttons. Nothing is uploaded. A folder gives a layout picker, with
-all kn5 files of the layout in one scene; each file is parsed once. Missing files and read errors are listed at the bottom.
+all kn5 files of the layout in one scene; each file is parsed once. Missing files and read errors are listed at the
+bottom, or in the middle when there is nothing to show.
 
 | Action | How |
 | --- | --- |
@@ -25,6 +26,9 @@ all kn5 files of the layout in one scene; each file is parsed once. Missing file
 | Move | W A S D, and Q / E for down / up. Shift is faster. Click the 3D view first |
 | Look around from where you are | Choose Fly, then drag |
 | Select | Click in the 3D view or the tree. A click in the tree also moves the camera there |
+| See the whole track again | Whole track, or H |
+| Next and previous finding | The buttons above the findings, or N and P |
+| Clear the selection | Deselect, Esc, or a click on the background |
 | Tree by keyboard | Arrow keys, Home, End, and Space to hide or show |
 
 - **Arrows** are spawns: the arrow is local +Z (driving direction), the green bar local +Y. **Red lines** are timing gates from
@@ -34,10 +38,12 @@ all kn5 files of the layout in one scene; each file is parsed once. Missing file
 - **Surfaces** colours each mesh by the surface its name gives it in this layout, with a pattern per kind and a legend. Meshes with
   physics are shown even when the game does not draw them. Meshes without physics are striped with gaps: physics behind them shows
   through, so stripes over empty background mean that nothing is there to drive on.
-- **Hide or isolate a surface** with the boxes and the Only buttons in the legend. It applies in every mode until you press Show all. A finding you
-  click is shown all the same.
+- **What is selected** is blue with a white edge in every mode, also through what covers it. A ring with the name shows where it is when it is too
+  small to see.
+- **Hide or isolate a surface** with the boxes and the Only buttons in the legend, or hide single objects in the tree. It applies in every mode. A
+  note says everything that is hidden, and Show all brings it back. A finding you click is shown all the same.
 - **Theme** is light, dark or the system's, and is remembered. It covers the 3D view too, but not the textures.
-- On a narrow screen, **View** has the camera, what to show, the theme and the buttons to open another track.
+- On a narrow or low screen, and at 200% zoom, the facts about the selection are one line, and **View** has the camera, what to show, the theme and the buttons to open another track.
 - Only diffuse textures are shown, with simple light. Detail textures and AC shaders are not, so blended ground looks blurred
   up close. A texture that cannot be shown is grey and listed as a problem.
 
@@ -46,6 +52,9 @@ all kn5 files of the layout in one scene; each file is parsed once. Missing file
 Press **Reload**. The layout, camera, selection, hidden objects, surfaces and other view settings are kept. Objects are found again by file and
 name or path; one that cannot be told from others is let go. Nothing is watched, so nothing reloads by itself.
 
+- **What changed** is said above the tabs: how many findings are fixed, new and unchanged since the last check, or that the files are the same. New
+  ones are marked, and fixed ones are listed. What could not be checked this time is counted apart. A renamed object that still has its problem counts
+  as one fixed and one new.
 - Reload works in one click for a dropped folder or files, and in Chromium for the buttons too. Otherwise the app asks you to choose the folder once
   more and keeps the view. Drop the folder if the browser refuses to open it with the button.
 - If a file that could be read before is missing or cut short, the export is probably not done. The app says so and shows nothing instead of half a
@@ -54,7 +63,10 @@ name or path; one that cannot be told from others is let go. Nothing is watched,
 ### Findings
 
 The track is checked by itself once it is on screen, every layout of it. The Findings tab lists what the command line would for the
-same folder, by severity and rule; a rule with more than five findings starts closed.
+same folder, by severity and rule. Findings with the same cause are one problem, as in the agent report. Info starts closed, as does a
+problem with more than five objects. **How to fix** is under each rule.
+
+The tab says "incomplete" when some rules did not run, and "not checked" when none did.
 
 - **Click a finding** to select its object and move there, in another layout if needed. The object is shown even if it was hidden, until
   you select something else. Findings about a file or folder cannot be clicked.
@@ -117,6 +129,6 @@ KN5_LOCAL_TRACK=/path/to/track corepack pnpm test --reporter=default   # also pa
 - `apps/cli`: `kn5-inspect`
 - `apps/web`: the viewer. `worker.ts` and `load.ts` read and parse, `validate.ts` runs the rules,
   `rows.ts` is the tree and what is hidden, `findings.ts` groups findings and finds their nodes, `surfaces.ts` is the surface patterns,
-  `view.ts` finds nodes again after a reload,
+  `view.ts` finds nodes again after a reload, `compare.ts` says what changed, `keys.ts` is the shortcuts,
   `theme.ts` is the theme choice, `viewer.ts` is three.js. All colours are in `style.css`, also those of the 3D view
 - `fixtures/blender-sample.kn5`: made by an independent exporter with `fixtures/generate_blender_sample.py`
