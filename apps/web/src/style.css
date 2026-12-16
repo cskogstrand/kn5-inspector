@@ -9,6 +9,10 @@
   --warn: #8a4b00;
   --warn-soft: #fdf0d9;
   --error: #b3261e;
+  --warning: #d98200;
+  --hover: #e4ebe8;
+  /* Same as SKY in viewer.ts: the legend shows it through the gaps. */
+  --sky: #c3ced3;
   --narrow: "Avenir Next Condensed", "Roboto Condensed", "Arial Narrow", sans-serif;
   color-scheme: light;
   font: 13px/1.4 "Avenir Next", "Segoe UI", Roboto, sans-serif;
@@ -98,7 +102,7 @@ input[type="search"] { margin: 8px 10px; padding: 6px 9px; }
 .tree { flex: 1; min-height: 0; overflow: auto; border-top: 1px solid var(--line); font: 14px/1 var(--narrow); }
 .tree > div { position: relative; }
 [role="treeitem"] { position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: 6px; padding-right: 8px; cursor: pointer; }
-[role="treeitem"]:hover { background: #e4ebe8; }
+[role="treeitem"]:hover { background: var(--hover); }
 [role="treeitem"][aria-selected="true"] { background: var(--pick-soft); box-shadow: inset 3px 0 var(--pick); }
 .twist { flex: none; width: 22px; height: 100%; padding: 0; border: 0; background: none; color: var(--quiet); font-size: 12px; }
 .kind { flex: none; width: 9px; height: 9px; border: 1.5px solid var(--quiet); border-radius: 1px; }
@@ -131,7 +135,7 @@ input[type="search"] { margin: 8px 10px; padding: 6px 9px; }
 .findings h2::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 6px; background: var(--severity); }
 .findings h2 span { color: var(--quiet); font-weight: 400; }
 .findings .error { --severity: var(--error); }
-.findings .warning { --severity: #d98200; }
+.findings .warning { --severity: var(--warning); }
 .findings .info { --severity: var(--pick); }
 .export { display: flex; gap: 6px; margin-bottom: 8px; }
 .skipped { margin-bottom: 8px; padding: 6px 10px; background: var(--warn-soft); color: var(--warn); border-radius: 4px; }
@@ -144,7 +148,7 @@ input[type="search"] { margin: 8px 10px; padding: 6px 9px; }
 .rule li { padding: 4px 8px; }
 .rule li:has(button) { padding: 0; }
 .rule li button { width: 100%; padding: 4px 8px; border: 0; border-radius: 0; background: none; text-align: left; white-space: normal; box-shadow: inset 2px 0 var(--line); }
-.rule li button:hover { background: #e4ebe8; }
+.rule li button:hover { background: var(--hover); }
 .rule li button[aria-current="true"] { background: var(--pick-soft); box-shadow: inset 3px 0 var(--pick); }
 .rule code { font: 600 14px/1 var(--narrow); }
 .rule .where { color: var(--quiet); }
@@ -167,7 +171,7 @@ input[type="search"] { margin: 8px 10px; padding: 6px 9px; }
 .swatch.pit { background-image: repeating-linear-gradient(135deg, var(--second) 0 2.1px, transparent 2.1px 5.7px); }
 .swatch.custom { background-image: repeating-linear-gradient(45deg, var(--second) 0 2.1px, transparent 2.1px 8.5px); }
 .swatch.unknown { background-image: conic-gradient(var(--second) 25%, transparent 0 50%, var(--second) 0 75%, transparent 0); background-size: 12px 12px; }
-.swatch.none { background: repeating-linear-gradient(45deg, #c3ced3 0 2.8px, var(--first) 2.8px 5.7px); }
+.swatch.none { background: repeating-linear-gradient(45deg, var(--sky) 0 2.8px, var(--first) 2.8px 5.7px); }
 
 @media (pointer: coarse) {
   .eye { opacity: 1; }
