@@ -35,7 +35,7 @@ The track at `~/privateprojects/ac-track-rudskogen-gatebil/Rudskogen` changes th
 [rules-research.md](rules-research.md) corrects many rules in the spec. Where they differ, **its proposed changes win over
 the spec's rule table**. In addition:
 
-- **R13 and R14 are Warnings** (lead's default, Christer may change them). The track loads, but the mesh gets wrong physics.
+- **R13 and R14 are Warnings** (confirmed by Christer). The track loads, but the mesh gets wrong physics.
 - **R19 is a finding**, not a parse error.
 - **R16** also reports indices outside the vertex list.
 - The research's "Candidate new rules" are out of scope until Christer asks for them.
