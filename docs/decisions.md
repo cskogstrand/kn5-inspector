@@ -160,3 +160,36 @@ the disk cache.
 | `gatebil` in the surface mode, turning | 60 fps, worst frame 17 ms | 60 fps, worst frame 33 ms (textured) |
 
 One block of 725 ms was seen once while switching layouts in the surface mode, and not in five later runs. The cause is unknown.
+
+## UI pass and dark mode (step 4b)
+
+- **Every colour is a `light-dark()` pair in `style.css`**, also those of the 3D view. The viewer reads the current ones from there, so a new colour
+  has one place and both themes. `test/theme.test.ts` checks the contrast of the same values.
+- **A small script in `index.html` sets the theme before the first paint.** It repeats the storage key of `theme.ts`, because a module runs too late.
+- **Textured mode keeps the textures and the light**, only the background changes. Wireframe lines are darker than the material colour on light
+  and lighter on dark.
+- **A surface has 3:1 against the background in its colour or in its pattern**, not always in both. SAND, GRASS and the pit lane are carried by the
+  pattern on light. ROAD has no pattern, so its colour alone has 3:1.
+- **"No physics" is a thin hatch, near black on light and near white on dark.** A grey one with enough contrast looked like ROAD.
+- **Selected rows have a tint and a thin frame, in the tree and the findings.** No bar on the side. Findings you can click have their names in the
+  link colour.
+- **Rule titles name the problem**, not the requirement, since they head the list of what is wrong.
+- **Nothing moves by itself.** Camera jumps are instant and there are no transitions, so `prefers-reduced-motion` has nothing to turn off.
+- **Not taken from the ui-ux-pro-max review:** its landing page layout, web fonts, neon on black, 16 px text on desktop, icons in the navigation,
+  bottom navigation, and animated transitions. They suit a shop or a phone app, not a dense tool.
+
+Contrast against the 3D background, colour / second colour of the pattern:
+
+| | Light | Dark |
+| --- | --- | --- |
+| ROAD | 3.8 | 5.0 |
+| GRASS | 2.2 / 4.1 | 5.1 / 2.3 |
+| KERB | 3.3 / 1.6 | 3.8 / 15.0 |
+| SAND | 1.2 / 3.9 | 7.5 / 2.4 |
+| WALL | 3.6 / 1.1 | 4.1 / 10.3 |
+| Pit lane | 1.9 / 4.6 | 5.5 / 2.0 |
+| Custom surface | 3.2 / 1.0 | 3.9 / 10.1 |
+| No key, or several | 2.7 / 11.7 | 4.9 / 1.2 |
+| No physics | 9.7 | 12.7 |
+
+These are the colours as written. The light in the 3D view makes faces that turn away from it darker.

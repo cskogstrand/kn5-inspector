@@ -34,6 +34,8 @@ all kn5 files of the layout in one scene; each file is parsed once. Missing file
 - **Surfaces** colours each mesh by the surface its name gives it in this layout, with a pattern per kind and a legend. Meshes with
   physics are shown even when the game does not draw them. Meshes without physics are striped with gaps: physics behind them shows
   through, so stripes over empty background mean that nothing is there to drive on.
+- **Theme** is light, dark or the system's, and is remembered. It covers the 3D view too, but not the textures.
+- On a narrow screen, **View** has the camera, what to show, the theme and the buttons to open another track.
 - Only diffuse textures are shown, with simple light. Detail textures and AC shaders are not, so blended ground looks blurred
   up close. A texture that cannot be shown is grey and listed as a problem.
 
@@ -97,5 +99,6 @@ KN5_LOCAL_TRACK=/path/to/track corepack pnpm test --reporter=default   # also pa
 - `packages/test-fixtures`: kn5 writer, scene builder and in-memory folder for tests
 - `apps/cli`: `kn5-inspect`
 - `apps/web`: the viewer. `worker.ts` and `load.ts` read and parse, `validate.ts` runs the rules,
-  `rows.ts` is the tree and what is hidden, `findings.ts` groups findings and finds their nodes, `surfaces.ts` is the surface colours, `viewer.ts` is three.js
+  `rows.ts` is the tree and what is hidden, `findings.ts` groups findings and finds their nodes, `surfaces.ts` is the surface patterns,
+  `theme.ts` is the theme choice, `viewer.ts` is three.js. All colours are in `style.css`, also those of the 3D view
 - `fixtures/blender-sample.kn5`: made by an independent exporter with `fixtures/generate_blender_sample.py`
