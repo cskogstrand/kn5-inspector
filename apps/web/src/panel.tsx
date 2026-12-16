@@ -59,7 +59,7 @@ function summarize({ findings, skipped, layouts }: Report): string {
 function Rule({ rule: { ruleId, title, source, count, blocks }, current, onJump }: { rule: RuleGroup; current: Finding | undefined; onJump: (finding: Finding) => void }) {
   return (
     <details class="rule" open={count <= MANY}>
-      <summary><b>{ruleId}</b> {title} <span class="count">{count}</span></summary>
+      <summary><b>{ruleId}</b> <Message text={title} /> <span class="count">{count}</span></summary>
       {blocks.map(({ explanation, where, findings }) => (
         <div key={`${explanation ?? ''}\n${where}`}>
           {explanation !== undefined && <p>{explanation}</p>}
