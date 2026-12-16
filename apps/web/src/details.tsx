@@ -4,7 +4,7 @@ import { describeSurface } from './surfaces.ts';
 import { describe } from './tree.tsx';
 
 /** Everything the file says about one node. */
-export function Details({ row, surfaces }: { row: Row; surfaces: readonly Surface[] }) {
+export function Details({ row, surfaces, onClose }: { row: Row; surfaces: readonly Surface[]; onClose: () => void }) {
   const { node, material } = row;
   const flags = Object.entries({ active: node.active, ...(node.kind !== 'base' && node.flags), ...(node.kind === 'mesh' && { renderable: node.renderable }) });
   const facts: [string, string][] = [['Type', `${describe(row)} (${node.kind})`]];
@@ -22,7 +22,7 @@ export function Details({ row, surfaces }: { row: Row; surfaces: readonly Surfac
   }
   return (
     <section class="details" aria-label="Selected node">
-      <h2>{row.label}</h2>
+      <div class="head"><h2>{row.label}</h2><button type="button" onClick={onClose}>Deselect <kbd>Esc</kbd></button></div>
       <dl>
         {facts.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
         <div><dt>Flags</dt><dd>{flags.map(([name, on]) => <span key={name} class={on ? 'flag' : 'flag off'}>{on ? name : `not ${name}`}</span>)}</dd></div>

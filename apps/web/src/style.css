@@ -172,7 +172,8 @@ input[type="search"] { margin: 8px 10px; padding: 6px 9px; }
 .off .kind { opacity: 0.4; }
 
 .details { flex: none; max-height: 45%; overflow: auto; padding: 10px 12px 12px; border-top: 1px solid var(--line); background: var(--raised); }
-.details h2 { margin: 0 0 6px; font: 600 16px/1.2 var(--narrow); overflow-wrap: anywhere; }
+.details .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.details h2 { margin: 0; font: 600 16px/1.2 var(--narrow); overflow-wrap: anywhere; }
 .details dl { margin: 0; display: grid; gap: 3px; }
 .details dl div { display: grid; grid-template-columns: 64px 1fr; gap: 8px; }
 .details dt { color: var(--quiet); }
@@ -180,7 +181,8 @@ input[type="search"] { margin: 8px 10px; padding: 6px 9px; }
 .flag { display: inline-block; margin-right: 8px; }
 .flag.off { color: var(--quiet); }
 
-.findings { flex: 1; min-height: 0; overflow: auto; margin-top: 8px; padding: 10px 10px 16px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.findings { flex: 1; min-height: 0; overflow: auto; margin-top: 8px; padding: 0 10px 16px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.findings > :first-child { padding-top: 10px; }
 .findings p { margin: 0 0 8px; }
 .findings progress { width: 100%; accent-color: var(--pick); }
 .findings .bad { color: var(--error); }
@@ -208,8 +210,22 @@ input[type="search"] { margin: 8px 10px; padding: 6px 9px; }
 .findings summary { cursor: pointer; }
 .skipped ul { margin: 6px 0 0; padding-left: 18px; }
 .rule { border-top: 1px solid var(--line); padding: 7px 0; }
-.rule[open] summary { margin-bottom: 6px; }
+.rule[open] > summary { margin-bottom: 6px; }
 .rule .count { color: var(--quiet); }
+.rule > summary { position: sticky; top: 38px; z-index: 1; padding: 3px 0; background: var(--paper); }
+.rule .cause + .cause { margin-top: 4px; }
+.cause > details > ul { margin-left: 14px; }
+.fix { margin-bottom: 8px; }
+.fix > summary { color: var(--pick); }
+.fix dl { margin: 4px 0 0; padding: 8px 10px; background: var(--raised); border: 1px solid var(--line); border-radius: 4px; }
+.fix dt { font-weight: 600; }
+.fix dd { margin: 0 0 6px; }
+/* The findings stay below it, and a jump must not end behind it. */
+.steps { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 6px; padding: 5px 0; background: var(--paper); }
+.steps span { color: var(--quiet); }
+.rule li { scroll-margin: 76px 0 8px; }
+button:disabled { opacity: 0.5; cursor: default; }
+kbd { margin-left: 3px; padding: 0 4px; border: 1px solid var(--edge); border-radius: 3px; color: var(--quiet); font: 600 11px/1.3 var(--narrow); }
 .rule ul { margin: 0 0 8px; padding: 0; list-style: none; }
 .rule li { padding: 4px 8px; }
 .rule li:has(button) { padding: 0; }
@@ -259,6 +275,9 @@ input[type="search"] { margin: 8px 10px; padding: 6px 9px; }
 .swatch.none { background: repeating-linear-gradient(45deg, var(--sky) 0 4.2px, var(--first) 4.2px 5.7px); }
 
 @media (pointer: coarse) {
+  kbd { display: none; }
+  .rule > summary { top: 54px; }
+  .rule li { scroll-margin-top: 110px; }
   .eye { opacity: 1; width: 44px; }
   .twist { width: 36px; }
   button, .button, select, input[type="search"], .checks label, .actions label, .theme, summary { min-height: 44px; }

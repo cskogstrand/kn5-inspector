@@ -1,5 +1,6 @@
 import type { Vec3 } from '@kn5-inspector/track-folder';
 import { countBySeverity, plural } from './format.ts';
+import { headingOf, isShared, problemsOf } from './problems.ts';
 import { code } from './text.ts';
 import type { Finding, FoundObject, Report, Rule, Severity } from './types.ts';
 import { layoutName, RULES } from './validate.ts';
@@ -67,14 +68,8 @@ function section(title: string, findings: readonly Finding[], report: Report): s
 }
 
 function ruleText({ id, title, advice }: Rule, findings: readonly Finding[], report: Report): string[] {
-  const problems = new Map<string, Finding[]>();
-  for (const finding of findings) {
-    const { related, explanation } = finding;
-    // What another object causes is one problem, even when the numbers in the messages differ.
-    const key = JSON.stringify([explanation, related ? [related.file, related.nodeIndex] : withoutName(finding)]);
-    problems.set(key, [...(problems.get(key) ?? []), finding]);
-  }
-  const count = problems.size < findings.length ? ` (${findings.length} findings, ${plural(problems.size, 'problem')})` : '';
+  const problems = problemsOf(findings);
+  const count = problems.length < findings.length ? ` (${findings.length} findings, ${plural(problems.length, 'problem')})` : '';
   return [
     '', `### ${id} ${title}${count}`, '',
     `- **Likely consequence:** ${advice.consequence}`,
@@ -82,25 +77,18 @@ function ruleText({ id, title, advice }: Rule, findings: readonly Finding[], rep
     ...(advice.ask === undefined ? [] : [`- **Ask first:** ${advice.ask}`]),
     `- **Fixed when:** ${advice.done}`, '',
     'Found:', '',
-    ...[...problems.values()].flatMap((group) => problemText(group, report)),
+    ...problems.flatMap((group) => problemText(group, report)),
   ];
 }
 
-/** The message with the object it is about taken out, so the same problem in other objects reads the same. */
-const withoutName = ({ message, object }: Finding) => object ? message.replace(code(object.name), EACH) : message;
-const EACH = 'each object below';
-
 function problemText(group: readonly Finding[], report: Report): string[] {
   const [first] = group as [Finding];
-  const isSame = (pick: (finding: Finding) => unknown) => group.every((finding) => JSON.stringify(pick(finding)) === JSON.stringify(pick(first)));
-  const sharedPlace = isSame(({ file, layouts }) => [file, layouts]);
-  const sharedMessage = group.length > 1 && isSame(withoutName);
-  const heading = group.length === 1 ? first.message
-    : sharedMessage ? withoutName(first).replace(/^each/, 'Each') : `${code(first.related?.object.name ?? '')} causes all of these:`;
+  const sharedPlace = isShared(group, ({ file, layouts }) => [file, layouts]);
+  const { text: heading, isWhole } = headingOf(group);
   const { related } = first;
   const lines = group.slice(0, MOST).flatMap((finding) => {
     if (!finding.object) return [];
-    const own = group.length > 1 && !sharedMessage ? ` ${finding.message}` : '';
+    const own = !isWhole ? ` ${finding.message}` : '';
     return [`  - ${place(finding.object)}.${sharedPlace ? '' : ` ${where(finding, report)}`}${own}`];
   });
   return [

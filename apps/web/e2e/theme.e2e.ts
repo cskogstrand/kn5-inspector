@@ -20,9 +20,10 @@ async function corner(page: Page): Promise<number[]> {
 }
 async function chooseTheme(page: Page, theme: string) {
   const menu = page.getByRole('button', { name: 'View', exact: true });
-  if (await menu.isVisible()) await menu.click();
+  const isMenu = await menu.isVisible();
+  if (isMenu) await menu.click();
   await page.getByLabel('Theme').selectOption(theme);
-  await page.keyboard.press('Escape');
+  if (isMenu) await page.keyboard.press('Escape');
 }
 
 for (const theme of ['light', 'dark'] as const) {
@@ -69,7 +70,7 @@ test('the focus ring shows on a checked box, which has the same colour inside', 
   test.skip(isMobile);
   await page.goto('/');
   await page.locator('.welcome input[accept=".kn5"]').setInputFiles(SAMPLE);
-  await page.getByRole('button', { name: 'Fly', exact: true }).focus();
+  await page.getByRole('button', { name: /^Whole track/ }).focus();
   await page.keyboard.press('Tab');
   const box = page.getByRole('checkbox', { name: 'Physical' });
   await expect(box).toBeFocused();

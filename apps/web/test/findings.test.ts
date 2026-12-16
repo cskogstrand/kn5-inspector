@@ -6,21 +6,32 @@ import { buildRows, isShown, type Filter } from '../src/rows.ts';
 
 const finding = (change: Partial<Finding>): Finding => ({ ruleId: 'R14', severity: 'warning', message: 'm', source: 's', layouts: ['', 'b'], ...change });
 
-test('groups by severity, rule and what is shared, and keeps the order', () => {
+const mesh = (name: string, change: Partial<Finding> = {}) => finding({ file: 'a.kn5', nodeIndex: 1, message: `\`${name}\` has no key.`, object: { name, parents: ['g'], position: [0, 0, 0] }, ...change });
+const roof = (name: string) => ({ file: 's.kn5', nodePath: '', nodeIndex: 9, object: { name, parents: [], position: [0, 0, 0] as [number, number, number] } });
+
+test('groups by severity, rule and problem, and says what is shared once', () => {
   const groups = groupFindings({
     layouts: ['', 'b'],
     findings: [
       finding({ ruleId: 'R01', severity: 'error', layouts: ['b'] }),
-      ...Array.from({ length: 25 }, (_, i) => finding({ ruleId: 'R10', file: 's.kn5', explanation: 'same', message: String(i), layouts: ['b'] })),
-      finding({ file: 'a.kn5' }), finding({ file: 'b.kn5' }), finding({ file: 'a.kn5', layouts: [] }),
+      ...Array.from({ length: 25 }, (_, i) => mesh(`AC_PIT_${i}`, { ruleId: 'R10', explanation: 'same', message: `\`roof\` is ${i} m above \`AC_PIT_${i}\`.`, layouts: ['b'], related: roof('roof') })),
+      mesh('A'), mesh('B'), mesh('B', { object: { name: 'B', parents: ['h'], position: [0, 0, 0] } }), mesh('C', { file: 'b.kn5', message: '`C` has two keys.' }),
+      mesh('D', { severity: 'info' }),
     ],
   });
-  expect(groups.map(({ severity, count, rules }) => [severity, count, rules.map((rule) => [rule.ruleId, rule.count, rule.blocks.map(({ where, findings }) => [where, findings.length])])])).toEqual([
-    ['error', 1, [['R01', 1, [['layout b', 1]]]]],
-    ['warning', 28, [['R10', 25, [['s.kn5, layout b', 25]]], ['R14', 3, [['a.kn5, all layouts', 1], ['b.kn5, all layouts', 1], ['a.kn5', 1]]]]],
+  expect(groups.map(({ severity, count, rules }) => [severity, count, rules.map((rule) => [rule.ruleId, rule.count, rule.where, rule.problems.length])])).toEqual([
+    ['error', 1, [['R01', 1, 'layout b', 1]]], ['warning', 29, [['R10', 25, 'a.kn5, layout b', 1], ['R14', 4, '', 2]]], ['info', 1, [['R14', 1, 'a.kn5, all layouts', 1]]],
   ]);
-  expect(groups[1]?.rules[0]?.title).toBe('Roof over a spawn, or no ground below it');
-  expect(groupFindings({ layouts: [''], findings: [finding({ layouts: [''] })] })[0]?.rules[0]?.blocks[0]?.where).toBe('');
+  const [r10, r14] = groups[1]?.rules ?? [];
+  expect([r10?.title, r10?.explanation]).toEqual(['Roof over a spawn, or no ground below it', 'same']);
+  // The numbers differ, so each finding keeps its own message.
+  expect([r10?.problems[0]?.heading, r10?.problems[0]?.items[3]?.text]).toEqual(['`roof` causes all of these:', '`roof` is 3 m above `AC_PIT_3`.']);
+  expect(r14?.problems.map(({ heading, where, items }) => [heading, where, items.map(({ text }) => text)])).toEqual([
+    ['Each object below has no key.', 'a.kn5, all layouts', ['`A`', '`B` under `g`', '`B` under `h`']],
+    [undefined, 'b.kn5, all layouts', ['`C` has two keys.']],
+  ]);
+  // A place is not worth saying when there is only one.
+  expect(groupFindings({ layouts: [''], findings: [finding({ layouts: [''] })] })[0]?.rules[0]?.where).toBe('');
 });
 
 test('a finding keeps the layout on screen when it applies there', () => {

@@ -179,8 +179,8 @@ test('after a reload it says what is fixed, new and unchanged, and the list is a
   const since = page.locator('.since');
   await expect(since).toBeEmpty();
   const list = page.locator('.findings');
-  const closed = page.locator('.rule', { hasText: 'R21' });
-  await closed.locator('summary').first().click();
+  const opened = page.locator('.rule', { hasText: 'R21' });
+  await opened.locator('summary').first().click();
   await page.getByRole('button', { name: /1FOO_b/ }).click();
   await expect(page.locator('[aria-current=true]')).toContainText('1FOO_b');
   // The jump scrolls too, after the next paint.
@@ -192,7 +192,7 @@ test('after a reload it says what is fixed, new and unchanged, and the list is a
   await expect(since).toHaveText(/^The files have not changed since \d\d:\d\d\.$/);
   await expect(page.locator('[aria-current=true]')).toContainText('1FOO_b');
   expect(await list.evaluate((element) => element.scrollTop)).toBe(60);
-  await expect(closed).not.toHaveAttribute('open');
+  await expect(opened).toHaveAttribute('open');
 
   // One is fixed, one is renamed, one of two with the same name is gone, and a file in front changes every number.
   writeFolder(info, 'Two', { 'road.kn5': several('NEW_FIRST', '1FOO_b', '1FOO_c', '1BAR') });

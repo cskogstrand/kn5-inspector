@@ -7,6 +7,7 @@ import { compare, describeChange, isAsComplete, stampsOf, type Check, type Compa
 import { Details } from './details.tsx';
 import { coverage, layoutFor, reveal, rowsFor, tabLabel } from './findings.ts';
 import { fromDrop, fromHandles, fromPicker, readError, type TrackInput } from './input.ts';
+import { useShortcuts } from './keys.ts';
 import { Legend } from './legend.tsx';
 import { Findings, type Validation } from './panel.tsx';
 import { buildRows, listRows, type Filter, type Row } from './rows.ts';
@@ -271,9 +272,10 @@ export function App() {
   }
 
   async function jumpTo(finding: Finding): Promise<void> {
-    if (!opened) return;
+    if (!opened || progress) return;
+    setTab('findings');
     const id = layoutFor(finding, layoutId);
-    const inLayout = id === layoutId && !progress ? rows : await showLayout(opened, id);
+    const inLayout = id === layoutId ? rows : await showLayout(opened, id);
     const found = inLayout ? rowsFor(finding, inLayout) : [];
     const [first] = found;
     if (!first) return;
@@ -283,6 +285,9 @@ export function App() {
     setFilter((before) => reveal(before, found));
     setJump({ finding, rows: found });
   }
+
+  const showAll = () => { if (rows.length > 0) viewer.current?.showAll(); };
+  useShortcuts({ h: showAll, Escape: () => { select(undefined); } });
 
   const listed = useMemo(() => listRows(rows, open, query), [rows, open, query]);
   const warnings = [...problems, ...textureProblems];
@@ -331,6 +336,7 @@ export function App() {
         {isNarrow && <button type="button" popovertarget="view">View</button>}
         <div class="view" id="view" popover={isNarrow ? 'auto' : undefined}>
           <Choice label="Camera" options={CAMERAS} value={camera} onChange={setCamera} />
+          {!isEmpty && <button type="button" onClick={showAll}>Whole track <kbd>H</kbd></button>}
           <div class="checks" role="group" aria-label="Show">
             {GROUPS.map(([key, label, title]) => {
               const count = GROUP_KINDS[key].filter((kind) => kindsOff.has(kind)).length;
@@ -422,7 +428,7 @@ export function App() {
           </>
         )}
         <Findings key={source?.name} validation={validation} comparison={comparison} current={jump?.finding} isKept={jump?.stay ?? false} onJump={(finding) => { void jumpTo(finding); }} hidden={tab !== 'findings'} />
-        {selected && <Details row={selected} surfaces={surfaces} />}
+        {selected && <Details row={selected} surfaces={surfaces} onClose={() => { select(undefined); }} />}
       </aside>
     </div>
   );

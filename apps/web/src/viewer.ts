@@ -120,7 +120,7 @@ export class Viewer {
     for (const { mesh } of this.drawn) this.meshes.add(mesh);
     this.createMarkers(rows);
     this.setMode(this.mode);
-    if (rows.length > 0 && !keepCamera) this.frameAll();
+    if (rows.length > 0 && !keepCamera) this.showAll();
   }
 
   /** Frees everything on the GPU that belongs to the open track. */
@@ -384,7 +384,7 @@ export class Viewer {
   }
 
   /** Looks at the whole track. The ground around it is often far larger, so physical meshes decide when there are any. */
-  private frameAll(): void {
+  showAll(): void {
     const bounds = new Box3();
     const physical = this.drawn.filter(({ row }) => row.group === 'physical');
     for (const { row } of physical.length > 0 ? physical : this.drawn) bounds.union(this.boundsOf(row));

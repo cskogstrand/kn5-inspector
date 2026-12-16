@@ -1,13 +1,14 @@
 import { countBySeverity, formatAgent, formatJson, formatMarkdown, type Checked, type Finding, type Report, type Severity } from '@kn5-inspector/validator';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Comparison } from './compare.ts';
-import { coverage, groupFindings, type RuleGroup } from './findings.ts';
+import { coverage, groupFindings, type Problem, type RuleGroup } from './findings.ts';
+import { useShortcuts } from './keys.ts';
 
 /** What validation is doing. `path` is the file it reads, or absent while the rules run. */
 export type Validation = { state: 'waiting' } | { state: 'running'; path: string | undefined } | { state: 'failed'; message: string } | { state: 'done'; report: Report; checked: Checked };
 
 const NAMES: Record<Severity, [string, string]> = { error: ['Error', 'Errors'], warning: ['Warning', 'Warnings'], info: ['Info', 'Info'] };
-/** A rule with more findings than this starts closed. */
+/** A problem with more objects than this starts closed. */
 const MANY = 5;
 
 /** Stays in the page during a reload, so what was open and how far it was scrolled can be put back. */
@@ -21,6 +22,20 @@ export function Findings({ validation, comparison, current, isKept, onJump, hidd
   useEffect(() => { if (!isKept) box.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' }); }, [current]);
   /** What was opened or closed by hand. */
   const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const toggle = (key: string, open: boolean) => { setToggled((before) => new Map(before).set(key, open)); };
+  const steps = useMemo(() => groups.flatMap(({ severity, rules }) => rules.flatMap((rule) => rule.problems.flatMap((problem) => problem.items
+    .filter(({ finding }) => finding.nodeIndex !== undefined).map(({ finding }) => ({ finding, keys: [keyOf(severity, rule), keyOf(severity, rule, problem)] }))))), [groups]);
+  const at = steps.findIndex(({ finding }) => finding === current);
+  /** Where to go on from when the selection was cleared. */
+  const lastAt = useRef(-1);
+  if (at >= 0) lastAt.current = at;
+  const step = (by: 1 | -1) => {
+    const next = steps[at >= 0 ? at + by : Math.max(0, Math.min(steps.length - 1, lastAt.current))];
+    if (!next) return;
+    setToggled((before) => new Map([...before, ...next.keys.map((key) => [key, true] as const)]));
+    onJump(next.finding);
+  };
+  useShortcuts({ n: () => { step(1); }, p: () => { step(-1); } });
   const scrolled = useRef(0);
   useLayoutEffect(() => { if (report && !hidden && box.current) box.current.scrollTop = scrolled.current; }, [report, hidden]);
   return (
@@ -32,19 +47,18 @@ export function Findings({ validation, comparison, current, isKept, onJump, hidd
         {validation.state === 'done' && <p>{summarize(validation.report, coverage(validation.report, validation.checked.files.length))}</p>}
       </div>
       {validation.state === 'running' && <progress aria-label="Checking the track" />}
-      {report && (
-        <div class="export">
-          <button type="button" onClick={() => { save(`${report.target}-findings.json`, 'application/json', `${formatJson(report)}\n`); }}>Export JSON</button>
-          <button type="button" onClick={() => { save(`${report.target}-findings.md`, 'text/markdown', formatMarkdown(report)); }}>Export Markdown</button>
-        </div>
-      )}
-      {/* Without a rule that ran it would say that there is nothing to fix. */}
-      {validation.state === 'done' && coverage(validation.report, validation.checked.files.length) !== 'nothing' && <AgentReport key={validation.checked.time.getTime()} {...validation} />}
       {report && report.skipped.length > 0 && (
         <details class="skipped" open={report.skipped.some(({ reason }) => reason.includes('could not be read'))}>
           <summary>Some rules did not run</summary>
           <ul>{report.skipped.map(({ ruleIds, reason }) => <li key={reason}><Message text={reason} /> <span>{ruleIds.join(', ')}</span></li>)}</ul>
         </details>
+      )}
+      {steps.length > 0 && (
+        <div class="steps">
+          <button type="button" disabled={at === 0} onClick={() => { step(-1); }}>Previous <kbd>P</kbd></button>
+          <button type="button" disabled={at === steps.length - 1} onClick={() => { step(1); }}>Next <kbd>N</kbd></button>
+          <span role="status">{at >= 0 ? `${at + 1} of ${steps.length}` : steps.length} with an object</span>
+        </div>
       )}
       {comparison && comparison.fixed.length > 0 && <Gone title="Fixed" findings={comparison.fixed} />}
       {comparison && comparison.unknown.length > 0 && <Gone title="Not checked again" findings={comparison.unknown} />}
@@ -53,13 +67,24 @@ export function Findings({ validation, comparison, current, isKept, onJump, hidd
           <h2>{NAMES[severity][count === 1 ? 0 : 1]} <span>{count}</span></h2>
           {rules.map((rule) => (
             <Rule key={rule.ruleId} rule={rule} current={current} fresh={comparison?.fresh ?? NONE} onJump={onJump}
-              open={toggled.get(`${severity} ${rule.ruleId}`) ?? rule.count <= MANY} onToggle={(open) => { setToggled((before) => new Map(before).set(`${severity} ${rule.ruleId}`, open)); }} />
+              isOpen={(problem) => toggled.get(keyOf(severity, rule, problem)) ?? (problem ? problem.items.length <= MANY : severity !== 'info')}
+              onToggle={(open, problem) => { toggle(keyOf(severity, rule, problem), open); }} />
           ))}
         </section>
       ))}
+      {report && (
+        <div class="export">
+          <button type="button" onClick={() => { save(`${report.target}-findings.json`, 'application/json', `${formatJson(report)}\n`); }}>Export JSON</button>
+          <button type="button" onClick={() => { save(`${report.target}-findings.md`, 'text/markdown', formatMarkdown(report)); }}>Export Markdown</button>
+        </div>
+      )}
+      {/* Without a rule that ran it would say that there is nothing to fix. */}
+      {validation.state === 'done' && coverage(validation.report, validation.checked.files.length) !== 'nothing' && <AgentReport key={validation.checked.time.getTime()} {...validation} />}
     </section>
   );
 }
+
+const keyOf = (severity: Severity, { ruleId }: RuleGroup, problem?: Problem) => `${severity} ${ruleId} ${problem?.heading ?? ''}`;
 
 /** One click to what an AI agent needs to fix the track. */
 function AgentReport({ report, checked }: { report: Report; checked: Checked }) {
@@ -112,30 +137,62 @@ function Gone({ title, findings }: { title: string; findings: readonly Finding[]
 
 const NONE: ReadonlySet<Finding> = new Set();
 
-function Rule({ rule: { ruleId, title, source, count, blocks }, current, fresh, onJump, open, onToggle }: {
-  rule: RuleGroup; current: Finding | undefined; fresh: ReadonlySet<Finding>; onJump: (finding: Finding) => void; open: boolean; onToggle: (open: boolean) => void;
-}) {
-  const added = blocks.flatMap(({ findings }) => findings).filter((finding) => fresh.has(finding)).length;
+type RuleProps = {
+  rule: RuleGroup; current: Finding | undefined; fresh: ReadonlySet<Finding>; onJump: (finding: Finding) => void;
+  /** Of the rule itself, or of one of its problems. */
+  isOpen: (problem?: Problem) => boolean; onToggle: (open: boolean, problem?: Problem) => void;
+};
+
+function Rule({ rule, current, fresh, onJump, isOpen, onToggle }: RuleProps) {
+  const { ruleId, title, source, advice, count, explanation, where, problems } = rule;
+  const folding = (problem?: Problem) => ({
+    open: isOpen(problem),
+    onToggle: (event: { currentTarget: HTMLDetailsElement }) => { if (event.currentTarget.open !== isOpen(problem)) onToggle(event.currentTarget.open, problem); },
+  });
+  const added = (items: Problem['items']) => {
+    const { length } = items.filter(({ finding }) => fresh.has(finding));
+    return length > 0 && <span class="new">{length} new</span>;
+  };
+  const list = ({ items }: Problem) => (
+    <ul>
+      {items.map(({ finding, text, where: place }, i) => (
+        <li key={i}>
+          {fresh.has(finding) && <span class="new">New</span>}
+          {finding.nodeIndex === undefined
+            ? <Message text={text} />
+            : <button type="button" aria-current={finding === current} title="Show it in the tree and the 3D view" onClick={() => { onJump(finding); }}><Message text={text} /></button>}
+          {place !== '' && <p class="where">{place}</p>}
+        </li>
+      ))}
+    </ul>
+  );
   return (
-    <details class="rule" open={open} onToggle={(event) => { if (event.currentTarget.open !== open) onToggle(event.currentTarget.open); }}>
-      <summary><b>{ruleId}</b> <Message text={title} /> <span class="count">{count}</span>{added > 0 && <span class="new">{added} new</span>}</summary>
-      {blocks.map(({ explanation, where, findings }) => (
-        <div key={`${explanation ?? ''}\n${where}`}>
-          {explanation !== undefined && <p><Message text={explanation} /></p>}
-          {where !== '' && <p class="where">{where}</p>}
-          <ul>
-            {findings.map((finding, i) => (
-              <li key={i}>
-                {fresh.has(finding) && <span class="new">New</span>}
-                {finding.nodeIndex === undefined
-                  ? <Message text={finding.message} />
-                  : <button type="button" aria-current={finding === current} title="Show it in the tree and the 3D view" onClick={() => { onJump(finding); }}><Message text={finding.message} /></button>}
-              </li>
-            ))}
-          </ul>
+    <details class="rule" {...folding()}>
+      <summary><b>{ruleId}</b> <Message text={title} /> <span class="count">{count}{problems.length > 1 && problems.length < count && ` in ${problems.length} problems`}</span>{added(problems.flatMap(({ items }) => items))}</summary>
+      {explanation !== undefined && <p><Message text={explanation} /></p>}
+      {where !== '' && <p class="where">{where}</p>}
+      <details class="fix">
+        <summary>How to fix</summary>
+        <dl>
+          <dt>Likely consequence</dt><dd><Message text={advice.consequence} /></dd>
+          <dt>Fix</dt><dd><Message text={advice.fix} /></dd>
+          {advice.ask !== undefined && <><dt>Ask first</dt><dd><Message text={advice.ask} /></dd></>}
+          <dt>Fixed when</dt><dd><Message text={advice.done} /></dd>
+          <dt>Source</dt><dd>{/^https?:/.test(source) ? <a href={source} target="_blank" rel="noreferrer">{new URL(source).hostname}</a> : source}</dd>
+        </dl>
+      </details>
+      {problems.map((problem, i) => (
+        <div key={i} class="cause">
+          {problem.explanation !== undefined && <p><Message text={problem.explanation} /></p>}
+          {problem.where !== '' && <p class="where">{problem.where}</p>}
+          {problem.heading === undefined ? list(problem) : (
+            <details {...folding(problem)}>
+              <summary><Message text={problem.heading} /> <span class="count">{problem.items.length}</span>{added(problem.items)}</summary>
+              {list(problem)}
+            </details>
+          )}
         </div>
       ))}
-      <p class="where">Source: {/^https?:/.test(source) ? <a href={source} target="_blank" rel="noreferrer">{new URL(source).hostname}</a> : source}</p>
     </details>
   );
 }

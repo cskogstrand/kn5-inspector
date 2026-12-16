@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { scene } from '@kn5-inspector/test-fixtures';
-import { FILES, ground, objects } from '../../../packages/validator/test/helpers.ts';
+import { FILES, ground, objects, quad } from '../../../packages/validator/test/helpers.ts';
 import { twoLayouts, writeFolder } from './helpers.ts';
 
 const CLI = join(import.meta.dirname, '../../cli/src/main.ts');
@@ -30,6 +30,9 @@ test('shows and exports what the command line finds, and jumps to another layout
 
   // A finding without a node is text only.
   const folderName = page.locator('.rule', { hasText: 'R21' });
+  // Info starts closed, and warnings open.
+  await expect(folderName.locator('li').first()).toBeHidden();
+  await folderName.locator('summary').first().click();
   await expect(folderName.locator('li').first()).toBeVisible();
   await expect(folderName.getByRole('button')).toHaveCount(0);
 
@@ -75,6 +78,54 @@ test('shows and exports what the command line finds, and jumps to another layout
   await expect(note).toContainText('Hidden: WALL');
   await expect(roof).toHaveClass('off');
   expect(errors).toEqual([]);
+});
+
+test('steps through the findings with keys and buttons, and back to the whole track', async ({ page, isMobile }, info) => {
+  await open(page, writeFolder(info, 'Two', { ...twoLayouts(), 'road.kn5': ['1FOO_a', '1FOO_b', '1FOO_c', '1FOO_d', '1FOO_e', '1FOO_f'].reduce((to, name) => to.mesh(name, quad(0.02, 60)), ground(scene())).write() }));
+  const current = page.locator('[aria-current=true]');
+  const at = page.locator('.steps [role=status]');
+  const details = page.locator('.details h2');
+  await expect(at).toHaveText(/^\d+ with an object$/);
+  // What to do is there, behind one click.
+  const rule = page.locator('.rule', { hasText: '1FOO_a' });
+  await rule.getByText('How to fix', { exact: true }).click();
+  await expect(rule.locator('.fix')).toContainText('Fixed when');
+
+  await page.getByRole('button', { name: /^Next/ }).click();
+  await expect(at).toHaveText(/^1 of \d+ with/);
+  const first = await current.innerText();
+  await expect(page.getByRole('button', { name: /^Previous/ })).toBeDisabled();
+  for (let i = 2; i <= 4; i++) {
+    await page.keyboard.press('n');
+    await expect(at).toHaveText(new RegExp(`^${i} of`));
+    // Also inside a problem that starts closed.
+    await expect(current).toBeInViewport();
+  }
+  await page.keyboard.press('p');
+  await expect(at).toHaveText(/^3 of/);
+  const third = await current.innerText();
+  expect(third).not.toBe(first);
+  const labels = () => page.locator('.labels').evaluate((labels) => labels.innerHTML);
+
+  // Esc clears the selection, and the next step goes on from there.
+  await page.keyboard.press('Escape');
+  await expect(details).toHaveCount(0);
+  await expect(current).toHaveCount(0);
+  await page.waitForTimeout(100);
+  const close = await labels();
+  await page.keyboard.press('h');
+  await expect.poll(labels).not.toBe(close);
+  await page.keyboard.press('n');
+  await expect(current).toHaveText(third);
+
+  // A letter in the search is a letter.
+  await page.getByRole('button', { name: 'Tree', exact: true }).click();
+  await page.getByLabel('Search nodes by name').pressSequentially('nph');
+  await expect(page.getByLabel('Search nodes by name')).toHaveValue('nph');
+  await page.keyboard.press('Escape');
+  await expect(details).toBeVisible();
+  if (!isMobile) await page.getByRole('button', { name: /^Deselect/ }).click();
+  await page.screenshot({ path: info.outputPath('steps.png') });
 });
 
 test('one note says everything that is hidden, and the legend agrees with the switches', async ({ page, isMobile }, info) => {
