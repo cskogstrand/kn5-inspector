@@ -12,7 +12,9 @@ One lead session orchestrates. Each step below runs in its own session.
 | 2 Validator + CLI | `packages/track-folder`, `packages/validator`, `apps/cli` | 1, 1b | Done |
 | 3 Viewer | `apps/web` | 2 | Done |
 | 4 Validation panel | `apps/web` | 3 | Started |
-| 5 Polish (optional) | `apps/web` | 4 | Christer decides |
+| 4b UI pass and dark mode | `apps/web` | 4 | Waiting |
+| 5 Polish (optional) | `apps/web` | 4b | Christer decides |
+| 6 Final critique | Report only, then agreed fixes in `apps/web` | 4b, and 5 if chosen | Waiting |
 
 Steps 1 and 1b run in parallel because they share no files. The rest run in order, as the spec requires.
 A step is done when the spec's acceptance criteria for that phase are met and the lead has checked the result.
@@ -56,6 +58,12 @@ the spec's rule table**. In addition:
 - The panel shows the same findings as the CLI for the same folder: all layouts, not only the one on screen.
 - The chosen layout is shown first. Remaining files are loaded and validated in the background.
 - Clicking a finding in another layout switches layout before it jumps.
+
+## Decisions for steps 4b and 6
+
+- **4b:** go through the whole web UI with the `ui-ux-pro-max:ui-ux-pro-max` skill. Dark mode follows the system and can be
+  switched by hand; the choice is remembered. It covers the 3D view too: background, markers, labels, selection and surface colours.
+- **6:** last of all, run `/impeccable critique` on the finished app in a fresh session that did not build it.
 
 ## Toolchain
 
