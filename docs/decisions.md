@@ -193,3 +193,46 @@ Contrast against the 3D background, colour / second colour of the pattern:
 | No physics | 9.7 | 12.7 |
 
 These are the colours as written. The light in the 3D view makes faces that turn away from it darker.
+
+## Reload, surface filter and agent report (step 5)
+
+**What can be read again**, measured in Chromium 160 by changing, adding and deleting files on disk after they were opened:
+
+| Opened with | After a change on disk |
+| --- | --- |
+| `<input type="file">`, folder or files | `NotReadableError`, or `NotFoundError` when deleted. New files are not seen. No way to read again |
+| Drop, `webkitGetAsEntry()` | Asking the entry again gives the new content and new files, as long as the page lives |
+| Drop, `getAsFileSystemHandle()` | The same |
+| A `File` from any of them, kept | Cannot be read |
+
+- **So Reload asks the entries of a drop, or the handles of `showDirectoryPicker` and `showOpenFilePicker`, again.** The inputs stay as a fallback,
+  and then the user must choose the folder once more. Tests use a folder in the storage of the page for the pickers, since their dialogs cannot be
+  driven. Not tried by hand, and not in Firefox or Safari.
+- **A folder with the same name is the same track**, so choosing or dropping it again also keeps the view. A page cannot see the path. Loose files must
+  have the same names.
+- **Nodes are kept as text**: file, path without the root node, and number among those with the same path. If that number changed, a name that is
+  unique in the file will do. Otherwise the node is dropped and not guessed.
+- **A file that could be read before and now cannot stops the reload.** The same size and time on the next try means that nobody is writing it, and then
+  the rest is shown. An unfinished file that can still be parsed is not found out.
+- **What an open track calls back is made outside `App`.** A function made inside keeps that render, with the track before it. Each reload of `gatebil`
+  kept 289 MB, as did opening another track. `close()` also frees the arrays at once.
+- **The surface filter applies in every mode**, with a note on the 3D view. Spawns and gates stay.
+- **Names are escaped in every output**, not only in the agent report.
+- **The agent report groups by the other object when there is one**, else by the message without the object's own name. More than 100 objects with the
+  same problem are counted, not listed.
+- **The root node is left out of paths in the report.** Exporters can put a local path in its name. The JSON still has it in `nodePath`.
+- **Advice is part of each rule**, and says what to ask when the fix depends on what is meant. It is written from the same sources as the rules and is as
+  untested in the game. The Blender steps have not been tried on a track.
+
+**Measured** 16 December 2026 on the local track, layout `gatebil`, desktop:
+
+| | Five reloads | Twelve, changing mode between |
+| --- | --- | --- |
+| Page buffers after each | 289 MB, as before the first | 290 MB |
+| Renderer process after each | 797 to 864 MB | 785 to 898 MB, level from the fourth |
+| Renderer process, peak | 1,545 to 1,603 MB | 1,410 to 1,936 MB |
+| Shown / checked again | 2.0 to 2.2 s / 2.6 to 2.8 s | 2.1 to 2.3 s / 2.5 to 2.8 s |
+
+**The higher peak in step 4b** has no cause in the code that was found. Sampled every 60 ms, the builds before and after it follow the same curve and peak at 1,216 to
+1,276 MB and 1,216 to 1,298 MB, and hold the same 289 MB afterwards. Sampled every 100 ms they differed (1,016 to 1,208 and 1,326 to 1,343 MB), so
+single peaks from different runs should not be compared.

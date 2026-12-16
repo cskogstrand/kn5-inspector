@@ -34,10 +34,22 @@ all kn5 files of the layout in one scene; each file is parsed once. Missing file
 - **Surfaces** colours each mesh by the surface its name gives it in this layout, with a pattern per kind and a legend. Meshes with
   physics are shown even when the game does not draw them. Meshes without physics are striped with gaps: physics behind them shows
   through, so stripes over empty background mean that nothing is there to drive on.
+- **Hide or isolate a surface** with the boxes and the Only buttons in the legend. It applies in every mode until you press Show all. A finding you
+  click is shown all the same.
 - **Theme** is light, dark or the system's, and is remembered. It covers the 3D view too, but not the textures.
 - On a narrow screen, **View** has the camera, what to show, the theme and the buttons to open another track.
 - Only diffuse textures are shown, with simple light. Detail textures and AC shaders are not, so blended ground looks blurred
   up close. A texture that cannot be shown is grey and listed as a problem.
+
+### After a new export
+
+Press **Reload**. The layout, camera, selection, hidden objects, surfaces and other view settings are kept. Objects are found again by file and
+name or path; one that cannot be told from others is let go. Nothing is watched, so nothing reloads by itself.
+
+- Reload works in one click for a dropped folder or files, and in Chromium for the buttons too. Otherwise the app asks you to choose the folder once
+  more and keeps the view. Drop the folder if the browser refuses to open it with the button.
+- If a file that could be read before is missing or cut short, the export is probably not done. The app says so and shows nothing instead of half a
+  track. Press Reload again when it is done. If the same damaged file is still there, the rest of the track is shown.
 
 ### Findings
 
@@ -47,6 +59,9 @@ same folder, by severity and rule; a rule with more than five findings starts cl
 - **Click a finding** to select its object and move there, in another layout if needed. The object is shown even if it was hidden, until
   you select something else. Findings about a file or folder cannot be clicked.
 - **Export JSON** and **Export Markdown** save exactly what `kn5-inspect` prints.
+- **Report for an AI agent** is Markdown to paste into an agent that works on the track: what is wrong, the likely consequence, how to fix it in
+  Blender, what to ask first and how to see that it is fixed, with positions in both coordinate systems. It needs no knowledge of this program.
+  Copy or download it, with or without Info.
 - A file that cannot be read does not stop the rest. The rules that needed it are listed under "Some rules did not run". The command line
   stops with exit code 2 instead.
 - Several loose `.kn5` files are checked one by one, with the rules that work on a single file.
@@ -59,6 +74,7 @@ work. Tested in Chromium only.
 ```bash
 corepack pnpm exec kn5-inspect path/to/track          # check a track folder, every layout
 corepack pnpm exec kn5-inspect path/to/track --json   # the same, for scripts
+corepack pnpm exec kn5-inspect path/to/track --agent  # a report to paste into an AI agent
 corepack pnpm exec kn5-inspect path/to/track.kn5      # check one file
 corepack pnpm exec kn5-inspect dump path/to/track.kn5 # print its content as JSON
 ```
@@ -69,7 +85,8 @@ rules that need the folder or another file, and the output lists them.
 Output is Markdown: errors, then warnings, then info, each with a rule ID, the source of the rule, the file and the layouts it
 applies to. The main layout is called `(main)`, and `""` in JSON. `nodeIndex` in JSON is the node's place in the file, counted
 from the root (0), since several nodes can have the same path. `related` is another node the message names, such as the roof over a
-spawn (R10).
+spawn (R10). `object` has the name, the parents and the position in the kn5. Backticks, line breaks and invisible characters in names are written as
+escapes, such as `\u0060`.
 
 | Exit code | Meaning |
 | --- | --- |
@@ -94,11 +111,12 @@ KN5_LOCAL_TRACK=/path/to/track corepack pnpm test --reporter=default   # also pa
 
 - `packages/kn5-parser`: `parseKn5(buffer, { skipTextureData })`, no DOM or Node dependencies
 - `packages/track-folder`: `readTrackFolder(files)`, layouts, surfaces and missing files; you supply the file access
-- `packages/validator`: `validateTrack`, `validateFile`, `matchSurfaces`, `formatMarkdown`, `formatJson`. One exported constant per
+- `packages/validator`: `validateTrack`, `validateFile`, `matchSurfaces`, `formatMarkdown`, `formatJson`, `formatAgent`. One exported constant per
   rule in `src/rules/`
 - `packages/test-fixtures`: kn5 writer, scene builder and in-memory folder for tests
 - `apps/cli`: `kn5-inspect`
 - `apps/web`: the viewer. `worker.ts` and `load.ts` read and parse, `validate.ts` runs the rules,
   `rows.ts` is the tree and what is hidden, `findings.ts` groups findings and finds their nodes, `surfaces.ts` is the surface patterns,
+  `view.ts` finds nodes again after a reload,
   `theme.ts` is the theme choice, `viewer.ts` is three.js. All colours are in `style.css`, also those of the 3D view
 - `fixtures/blender-sample.kn5`: made by an independent exporter with `fixtures/generate_blender_sample.py`
