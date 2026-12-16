@@ -56,7 +56,7 @@ describe.each(['light', 'dark'] as const)('contrast in the %s theme', (theme) =>
   test('controls, icons, selection and markers have 3:1', () => {
     atLeast(3, [
       ...on(['edge'], ['paper', 'raised']), ...on(['pick'], ['sky', 'paper']), ...on(['warning', 'mesh', 'visual', 'spawn'], ['paper', 'pick-soft']),
-      ...on(['start', 'pit', 'hotlap', 'gate', 'up', 'marked'], ['sky']),
+      ...on(['start', 'pit', 'hotlap', 'gate', 'up', 'marked'], ['sky']), ['marked', 'marked-2'],
     ]);
   });
   test('what has no physics does not look like the road below it', () => {

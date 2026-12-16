@@ -1,12 +1,14 @@
 import {
-  AmbientLight, Box3, Box3Helper, BufferAttribute, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DirectionalLight, Euler, Group,
-  HemisphereLight, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PerspectiveCamera, Raycaster, Scene, Sphere, Vector2,
+  AmbientLight, Box3, BoxGeometry, BufferAttribute, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DirectionalLight, EdgesGeometry, Euler,
+  GreaterDepth, Group, HemisphereLight, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PerspectiveCamera, Raycaster, Scene, Sphere, Vector2,
   Vector3, WebGLRenderer, DoubleSide, type Material, type Object3D, type Texture,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
+import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Kn5Material, Kn5Node } from '@kn5-inspector/kn5-parser';
 import type { Surface } from '@kn5-inspector/track-folder';
@@ -37,6 +39,13 @@ type Marker = {
   scales: boolean;
 };
 
+/** A marked mesh that is too small on the screen for its outline to be seen gets a ring with its name. */
+type Spot = { at: Vector3; radius: number; element: HTMLElement };
+
+/** Outlines of larger meshes take too long to find. They get a box. */
+const MOST_OUTLINED = 100_000;
+/** Pixels. The outline of something smaller is a dot. */
+const SPOT_RADIUS = 14;
 const NO_TEXTURE = new Color('#a3a7a4');
 const NO_MATERIAL = new MeshLambertMaterial({ color: '#d14fd1' });
 const WALK = { KeyW: [0, 0, -1], KeyS: [0, 0, 1], KeyA: [-1, 0, 0], KeyD: [1, 0, 0], KeyE: [0, 1, 0], KeyQ: [0, -1, 0] } as const;
@@ -62,9 +71,9 @@ export class Viewer {
   private readonly pressed = new Set<string>();
   private drawn: Drawn[] = [];
   private marks: Marker[] = [];
+  private spots: Spot[] = [];
   private surfaces: readonly Surface[] = [];
   private selected: Row | undefined;
-  private related: readonly Row[] = [];
   private readonly sky = new Color();
   private mode: Mode = 'textured';
   private useLod = false;
@@ -163,23 +172,48 @@ export class Viewer {
   /** `related` is marked too, such as the roof over a spawn. */
   select(row: Row | undefined, related: readonly Row[] = []): void {
     this.selected = row;
-    this.related = related;
-    for (const child of this.selection.children) if (child instanceof Box3Helper) child.dispose();
+    for (const child of this.selection.children) if (child instanceof LineSegments2) child.geometry.dispose();
     this.selection.clear();
+    for (const { element } of this.spots) element.remove();
+    this.spots = [];
     for (const marked of row ? [row, ...related] : []) {
-      const mesh = this.drawn.find((item) => item.row === marked)?.mesh;
+      // Exporters put each mesh in a group of its own, and that group is as good as the mesh.
+      const inside = this.drawn.filter((item) => isWithin(item.row, marked));
+      const mesh = inside.length === 1 ? inside[0]?.mesh : undefined;
       if (mesh) {
-        const overlay = new Mesh(mesh.geometry, OVERLAY);
-        overlay.matrixAutoUpdate = false;
-        overlay.matrix.copy(mesh.matrixWorld);
-        overlay.userData.of = mesh;
-        this.selection.add(overlay);
+        for (const material of [FILL, FILL_COVERED]) {
+          const overlay = new Mesh(mesh.geometry, material);
+          overlay.userData.of = mesh;
+          this.addMark(overlay, mesh.matrixWorld, 8);
+        }
       }
       const bounds = this.boundsOf(marked);
-      if (!bounds.isEmpty()) this.selection.add(new Box3Helper(bounds, OVERLAY.color));
+      if (bounds.isEmpty()) continue;
+      const size = bounds.getSize(new Vector3()), at = bounds.getCenter(new Vector3());
+      const canOutline = mesh && (mesh.geometry.index?.count ?? 0) / 3 <= MOST_OUTLINED;
+      const source = canOutline ? mesh.geometry : new BoxGeometry(...size.toArray());
+      const edges = new EdgesGeometry(source, 35);
+      const outline = new LineSegmentsGeometry().fromEdgesGeometry(edges);
+      const matrix = canOutline ? mesh.matrixWorld : new Matrix4().setPosition(at);
+      this.addMark(new LineSegments2(outline, OUTLINE_BACK), matrix, 9);
+      this.addMark(new LineSegments2(outline, OUTLINE), matrix, 9.5);
+      edges.dispose();
+      const element = document.createElement('span');
+      element.className = 'spot';
+      element.append(document.createElement('b'));
+      (element.firstChild as HTMLElement).textContent = marked.label;
+      this.labels.append(element);
+      this.spots.push({ at, radius: size.length() / 2, element });
     }
     for (const mark of this.marks) mark.label.classList.toggle('selected', row !== undefined && mark.rows.includes(row));
     this.invalidate();
+  }
+
+  private addMark(object: Object3D, matrix: Matrix4, order: number): void {
+    object.matrixAutoUpdate = false;
+    object.matrix.copy(matrix);
+    object.renderOrder = order;
+    this.selection.add(object);
   }
 
   /** Moves the camera to see all of `rows`. */
@@ -203,7 +237,8 @@ export class Viewer {
     };
     read(this.sky, 'sky');
     this.scene.background = this.sky;
-    read(OVERLAY.color, 'marked');
+    for (const { color } of [FILL, FILL_COVERED, OUTLINE]) read(color, 'marked');
+    read(OUTLINE_BACK.color, 'marked-2');
     read(UP_MATERIAL.color, 'up');
     read(GATE_MATERIAL.color, 'gate');
     for (const [kind, { color }] of Object.entries(SPAWN_MATERIALS)) read(color, kind);
@@ -215,8 +250,7 @@ export class Viewer {
     for (const { color, modes: { wireframe } } of this.materials.values()) {
       if (wireframe instanceof MeshBasicMaterial) wireframe.color.copy(this.lineColor(color));
     }
-    // The outline has its own copy of the colour.
-    this.select(this.selected, this.related);
+    this.invalidate();
   }
 
   /** Thin lines need more contrast than faces: darker than the material colour on a light background, lighter on a dark one. */
@@ -490,15 +524,33 @@ export class Viewer {
       taken.push([x, y, half]);
       mark.label.style.transform = `translate(-50%, -170%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
     }
+    const perPixel = 2 * Math.tan(this.camera.fov * Math.PI / 360) / height;
+    for (const { at, radius, element } of this.spots) {
+      const point = at.clone().project(this.camera);
+      element.hidden = point.z >= 1 || radius / (at.distanceTo(this.camera.position) * perPixel) > SPOT_RADIUS;
+      element.style.transform = `translate(${((point.x + 1) / 2 * width).toFixed(1)}px, ${((1 - point.y) / 2 * height).toFixed(1)}px)`;
+    }
   }
 }
 
 const positionOf = ({ world }: Row) => [world[12] ?? 0, world[13] ?? 0, world[14] ?? 0] as const;
 
+function isWithin(row: Row, top: Row): boolean {
+  for (let at: Row | undefined = row; at; at = at.parent) if (at === top) return true;
+  return false;
+}
+
 const WHITE = new Color('#ffffff');
 /** Colours come from `updateTheme`. */
 const OVER = { depthTest: false, transparent: true };
-const OVERLAY = new MeshBasicMaterial({ opacity: 0.15, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+/**
+ * What is selected, in every mode: a fill, weaker where something covers it, and an outline over everything. The outline has a
+ * light edge, since no single colour stands out from every texture, material and surface.
+ */
+const FILL = new MeshBasicMaterial({ opacity: 0.5, transparent: true, depthWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+const FILL_COVERED = new MeshBasicMaterial({ opacity: 0.3, transparent: true, depthWrite: false, side: DoubleSide, depthFunc: GreaterDepth, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+const OUTLINE = new LineMaterial({ linewidth: 2, ...OVER });
+const OUTLINE_BACK = new LineMaterial({ linewidth: 5, ...OVER });
 type PatternMaterial = { material: MeshLambertMaterial; second: Color };
 /** Patterns have a fixed size on the screen, so they look the same near, far and in the legend. */
 const SURFACE_MATERIALS = new Map(SURFACE_KINDS.map((kind): [SurfaceKind, PatternMaterial] => {

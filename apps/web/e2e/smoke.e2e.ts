@@ -55,3 +55,17 @@ test('a broken file says where it broke', async ({ page }) => {
   await expect(page.locator('.findings')).toContainText('Not checked: no rule could run.');
   await expect(page.getByRole('button', { name: 'Copy report' })).toHaveCount(0);
 });
+
+test('a selected mesh too far away to see has a ring with its name', async ({ page }) => {
+  await openSample(page);
+  await page.getByRole('searchbox').fill('1ROAD_L');
+  await row(page, '1ROAD_L').click();
+  const spot = page.locator('.labels .spot');
+  await expect(spot).toBeHidden();
+  await page.locator('canvas').hover();
+  await expect(async () => {
+    await page.mouse.wheel(0, 500);
+    await expect(spot.locator('b')).toBeVisible({ timeout: 50 });
+  }).toPass();
+  await expect(spot).toHaveText('1ROAD_L');
+});

@@ -21,6 +21,7 @@
   /* The 3D view. */
   --sky: light-dark(#c3ced3, #20282c);
   --marked: light-dark(#0a5ad8, #3f86ff);
+  --marked-2: light-dark(#ffffff, #ffffff);
   --start: light-dark(#a35200, #f59a1f);
   --pit: light-dark(#1769d2, #5f9ff5);
   --hotlap: light-dark(#b8157a, #f065b5);
@@ -124,6 +125,10 @@ button[aria-pressed="true"] { background: var(--pick-soft); border-color: var(--
   white-space: nowrap;
 }
 .labels .selected { background: var(--pick); color: var(--on-pick); }
+/* Where a marked mesh is when it is too small to see. The box is a point, with the ring around it and the name above. */
+.labels .spot { width: 0; height: 0; padding: 0; border: 0; }
+.labels .spot b { position: absolute; bottom: 22px; transform: translateX(-50%); padding: 0 6px; background: var(--pick); color: var(--on-pick); font-weight: inherit; }
+.labels .spot::after { content: ""; position: absolute; left: -15px; top: -15px; width: 30px; height: 30px; border: 3px solid var(--marked); border-radius: 50%; box-shadow: 0 0 0 2px var(--marked-2), inset 0 0 0 2px var(--marked-2); }
 
 .welcome { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 12px; padding: 32px max(32px, 12%); background: var(--paper); }
 .welcome h1 { margin: 0; font-size: 28px; font-weight: 600; line-height: 1.15; }
