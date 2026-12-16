@@ -1,0 +1,52 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, test, type Page } from '@playwright/test';
+
+const SAMPLE = join(import.meta.dirname, '../../../fixtures/blender-sample.kn5');
+
+async function openSample(page: Page) {
+  await page.goto('/');
+  await page.locator('.welcome input[accept=".kn5"]').setInputFiles(SAMPLE);
+  await expect(page.locator('.stage')).toHaveAttribute('data-state', 'ready');
+}
+const row = (page: Page, name: string) => page.getByRole('treeitem', { name, exact: true });
+
+test('loads the sample, and the tree and the 3D view select the same node', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
+  page.on('pageerror', (error) => errors.push(error.message));
+  await openSample(page);
+  await expect(page.locator('.tree .name')).toHaveText(['blender-sample.kn5', '1ROAD_L', 'AC_START_0', 'holder']);
+  await expect(row(page, '1ROAD_L')).toContainText('road4');
+  await expect(page.locator('.labels span')).toHaveText(['AC_START_0']);
+
+  // Tree to 3D: the camera turns to the mesh, so it is in the middle.
+  await row(page, '1ROAD_L').click();
+  await expect(page.locator('.details')).toContainText('6 vertices, 4 triangles');
+  await expect(page.locator('.details')).toContainText('road (ksPerPixel)');
+  await row(page, 'AC_START_0').click();
+  await expect(page.locator('.labels .selected')).toHaveText('AC_START_0');
+
+  // 3D to tree: the sign is inside closed branches. Find it by search, look at it, and select something else.
+  const search = page.getByRole('searchbox');
+  await search.fill('sign');
+  await row(page, 'SIGN').last().click();
+  await search.fill('');
+  await row(page, 'holder').locator('.twist').waitFor();
+  await page.locator('canvas').click();
+  await expect(page.locator('.details')).toContainText('4 vertices, 2 triangles');
+  await expect(row(page, 'SIGN')).toHaveCount(2);
+  await expect(row(page, 'SIGN').last()).toHaveAttribute('aria-selected', 'true');
+
+  // A click on nothing clears the selection.
+  await page.locator('canvas').click({ position: { x: 5, y: 5 } });
+  await expect(page.locator('.details')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('a broken file says where it broke', async ({ page }) => {
+  await page.goto('/');
+  const buffer = readFileSync(SAMPLE).subarray(0, 1200);
+  await page.locator('.welcome input[accept=".kn5"]').setInputFiles({ name: 'cut.kn5', mimeType: 'application/octet-stream', buffer });
+  await expect(page.locator('.problems')).toContainText(/cut\.kn5: .* at byte \d+ while reading node /);
+});
