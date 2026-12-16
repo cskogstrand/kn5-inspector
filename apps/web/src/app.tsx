@@ -158,8 +158,9 @@ export function App() {
       setValidation({ state: 'failed', message: messageOf(error) });
       return;
     }
+    const checked = checkedFiles(await current.track, current.files);
     const result = await current.validate().then(
-      (report): Validation => ({ state: 'done', report }), (error: unknown): Validation => ({ state: 'failed', message: messageOf(error) }));
+      (report): Validation => ({ state: 'done', report, checked: { time: new Date(), files: checked } }), (error: unknown): Validation => ({ state: 'failed', message: messageOf(error) }));
     if (session.current === current) setValidation(result);
   }
 
@@ -469,6 +470,10 @@ function stopIfUnfinished(view: KeptView, path: string, file: File | undefined, 
   view.failed.set(path, state);
   throw new Error(`${path} could be read before and cannot be read now. The export is probably still writing it. Press Reload when it is done. ${reason}`);
 }
+
+/** The kn5 files the layouts use, in the order of the command line. */
+const checkedFiles = ({ layouts }: TrackFolder, files: ReadonlyMap<string, File>) =>
+  [...new Set(layouts.flatMap(({ models }) => models.flatMap(({ path }) => path ?? [])))].map((path) => ({ path, size: files.get(path)?.size ?? 0 }));
 
 const megabytes = (bytes: number) => Math.ceil(bytes / 1e6).toLocaleString('en');
 const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error);

@@ -1,9 +1,9 @@
-import { countBySeverity, formatJson, formatMarkdown, RULES, type Finding, type Report, type Severity } from '@kn5-inspector/validator';
-import { useEffect, useMemo, useRef } from 'preact/hooks';
+import { countBySeverity, formatAgent, formatJson, formatMarkdown, RULES, type Checked, type Finding, type Report, type Severity } from '@kn5-inspector/validator';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { groupFindings, type RuleGroup } from './findings.ts';
 
 /** What validation is doing. `path` is the file it reads, or absent while the rules run. */
-export type Validation = { state: 'waiting' } | { state: 'running'; path: string | undefined } | { state: 'failed'; message: string } | { state: 'done'; report: Report };
+export type Validation = { state: 'waiting' } | { state: 'running'; path: string | undefined } | { state: 'failed'; message: string } | { state: 'done'; report: Report; checked: Checked };
 
 const NAMES: Record<Severity, [string, string]> = { error: ['Error', 'Errors'], warning: ['Warning', 'Warnings'], info: ['Info', 'Info'] };
 /** A rule with more findings than this starts closed. */
@@ -32,6 +32,7 @@ export function Findings({ validation, current, onJump, hidden }: {
           <button type="button" onClick={() => { save(`${report.target}-findings.md`, 'text/markdown', formatMarkdown(report)); }}>Export Markdown</button>
         </div>
       )}
+      {validation.state === 'done' && <AgentReport key={validation.checked.time.getTime()} {...validation} />}
       {report && report.skipped.length > 0 && (
         <details class="skipped" open={report.skipped.some(({ reason }) => reason.includes('could not be read'))}>
           <summary>Some rules did not run</summary>
@@ -44,6 +45,37 @@ export function Findings({ validation, current, onJump, hidden }: {
           {rules.map((rule) => <Rule key={rule.ruleId} rule={rule} current={current} onJump={onJump} />)}
         </section>
       ))}
+    </section>
+  );
+}
+
+/** One click to what an AI agent needs to fix the track. */
+function AgentReport({ report, checked }: { report: Report; checked: Checked }) {
+  const [includeInfo, setIncludeInfo] = useState(true);
+  const [result, setResult] = useState<'copied' | 'refused'>();
+  const { info } = countBySeverity(report.findings);
+  const text = () => formatAgent(report, checked, includeInfo);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text());
+      setResult('copied');
+    } catch {
+      setResult('refused');
+    }
+  };
+  return (
+    <section class="agent" aria-labelledby="agent-title">
+      <h3 id="agent-title">Report for an AI agent</h3>
+      <p>Explains each finding and how to fix it in Blender. Paste it into the agent that works on the track.</p>
+      <div class="actions">
+        <button type="button" onClick={() => { void copy(); }}>Copy report</button>
+        <button type="button" onClick={() => { save(`${report.target}-agent-report.md`, 'text/markdown', text()); }}>Download report</button>
+        {info > 0 && <label><input type="checkbox" checked={includeInfo} onChange={() => { setIncludeInfo(!includeInfo); setResult(undefined); }} />Include info ({info})</label>}
+      </div>
+      <p role="status" class={result === 'refused' ? 'bad' : ''}>
+        {result === 'copied' && 'Copied.'}
+        {result === 'refused' && 'The browser did not allow copying. Download the report instead.'}
+      </p>
     </section>
   );
 }

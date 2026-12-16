@@ -14,7 +14,7 @@ async function open(page: Page, path: string) {
   await page.getByRole('button', { name: /^Findings/ }).click();
   await expect(page.locator('.export')).toBeVisible();
 }
-const summary = (page: Page) => page.locator('.findings [role=status]');
+const summary = (page: Page) => page.locator('.findings > [role=status]');
 
 test('shows and exports what the command line finds, and jumps to another layout', async ({ page }, info) => {
   const errors: string[] = [];
@@ -75,6 +75,33 @@ test('shows and exports what the command line finds, and jumps to another layout
   await expect(note).toContainText('Hidden: WALL');
   await expect(roof).toHaveClass('off');
   expect(errors).toEqual([]);
+});
+
+test('the agent report is the one from the command line, and can leave out info', async ({ page, context }, info) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const folder = writeFolder(info, 'Two', twoLayouts());
+  await open(page, folder);
+  const timeless = (text: string) => text.replace(/- Time: .* UTC/, '- Time:');
+  const copied = () => page.evaluate(() => navigator.clipboard.readText());
+  const status = page.locator('.agent [role=status]');
+  await page.getByRole('button', { name: 'Copy report' }).click();
+  await expect(status).toHaveText('Copied.');
+  const fromCommandLine = execFileSync(process.execPath, [CLI, folder, '--agent'], { encoding: 'utf8' });
+  expect(timeless(await copied())).toBe(timeless(fromCommandLine));
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download report' }).click()]);
+  expect(download.suggestedFilename()).toBe('Two-agent-report.md');
+  expect(readFileSync(await download.path(), 'utf8')).toBe(await copied());
+
+  await page.getByRole('checkbox', { name: /^Include info/ }).uncheck();
+  await expect(status).toHaveText('');
+  await page.getByRole('button', { name: 'Copy report' }).click();
+  await expect(status).toHaveText('Copied.');
+  expect(await copied()).toContain('info findings were left out');
+  expect(await copied()).not.toContain('## Info');
+
+  await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('no')); });
+  await page.getByRole('button', { name: 'Copy report' }).click();
+  await expect(status).toContainText('did not allow copying');
 });
 
 test('says which rules could not run when a file is broken, and checks the rest', async ({ page }, info) => {

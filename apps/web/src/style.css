@@ -178,7 +178,12 @@ input[type="search"] { margin: 8px 10px; padding: 6px 9px; }
 .findings .error { --severity: var(--error); }
 .findings .warning { --severity: var(--warning); }
 .findings .info { --severity: var(--pick); }
-.export { display: flex; gap: 6px; margin-bottom: 8px; }
+.export, .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.actions label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+.actions input { margin: 0; accent-color: var(--pick); }
+.agent { margin: 12px 0; padding: 10px 0 2px; border-top: 1px solid var(--line); }
+.agent h3 { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
+.agent [role="status"]:empty { display: none; }
 .skipped { margin-bottom: 8px; padding: 6px 10px; background: var(--warn-soft); color: var(--warn); border-radius: 4px; }
 .findings summary { cursor: pointer; }
 .skipped ul { margin: 6px 0 0; padding-left: 18px; }
@@ -236,14 +241,14 @@ input[type="search"] { margin: 8px 10px; padding: 6px 9px; }
 @media (pointer: coarse) {
   .eye { opacity: 1; width: 44px; }
   .twist { width: 36px; }
-  button, .button, select, input[type="search"], .checks label, .theme, summary { min-height: 44px; }
+  button, .button, select, input[type="search"], .checks label, .actions label, .theme, summary { min-height: 44px; }
   .button, .findings summary, .legend summary, .problems summary, .skipped summary { display: inline-flex; align-items: center; gap: 5px; }
   summary::before { content: "▸"; color: var(--quiet); }
   [open] > summary::before { content: "▾"; }
   /* Smaller text makes iOS zoom in when the field gets focus. */
   select, input[type="search"] { font-size: 16px; }
   .legend { padding-block: 0; }
-  .checks input, .legend input { width: 20px; height: 20px; }
+  .checks input, .legend input, .actions input { width: 20px; height: 20px; }
   .legend label { min-height: 44px; }
   .legend li button { min-width: 48px; }
   .legend ul { gap: 0; }
