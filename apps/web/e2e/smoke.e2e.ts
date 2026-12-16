@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { twoLayouts, writeFolder } from './helpers.ts';
 
 const SAMPLE = join(import.meta.dirname, '../../../fixtures/blender-sample.kn5');
 
@@ -68,4 +69,39 @@ test('a selected mesh too far away to see has a ring with its name', async ({ pa
     await expect(spot.locator('b')).toBeVisible({ timeout: 50 });
   }).toPass();
   await expect(spot).toHaveText('1ROAD_L');
+});
+
+test('zooming and turning keep what is under the cursor', async ({ page }, info) => {
+  await page.goto('/');
+  await page.locator('.welcome input').first().setInputFiles(writeFolder(info, 'Two', twoLayouts()));
+  await expect(page.locator('.stage')).toHaveAttribute('data-state', 'ready');
+  const canvas = await page.locator('canvas').boundingBox();
+  if (!canvas) throw new Error('No 3D view');
+  // A label is at the projected place of its object.
+  const name = await page.locator('.labels span:visible').last().innerText();
+  const label = page.locator('.labels span', { hasText: new RegExp(`^${name}$`) });
+  const place = async () => {
+    const [, x, y] = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(await label.evaluate((span) => span.style.transform)) ?? [];
+    return { x: canvas.x + Number(x), y: canvas.y + Number(y) };
+  };
+  const start = await place();
+  const drift = async () => {
+    const now = await place();
+    return Math.hypot(now.x - start.x, now.y - start.y);
+  };
+  await page.mouse.move(start.x, start.y);
+  for (let i = 0; i < 8; i++) await page.mouse.wheel(0, -120);
+  await page.waitForTimeout(300);
+  await expect(label).toBeVisible();
+  expect(await drift()).toBeLessThan(25);
+  const before = await page.locator('canvas').screenshot();
+  await page.mouse.down();
+  await page.mouse.move(start.x + 90, start.y - 20, { steps: 10 });
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  expect((await page.locator('canvas').screenshot()).equals(before)).toBe(false);
+  await expect(label).toBeVisible();
+  expect(await drift()).toBeLessThan(25);
+  // A drag selects nothing.
+  await expect(page.locator('.details')).toHaveCount(0);
 });

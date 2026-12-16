@@ -22,7 +22,7 @@ bottom, or in the middle when there is nothing to show.
 
 | Action | How |
 | --- | --- |
-| Turn, zoom, pan | Drag, scroll, right drag. On a touch screen: one finger, pinch, two fingers |
+| Turn, zoom, pan | Drag, scroll, right drag. On a touch screen: one finger, pinch, two fingers. Zooming goes to, and turning goes around, what is under the cursor |
 | Move | W A S D, and Q / E for down / up. Shift is faster. Click the 3D view first |
 | Look around from where you are | Choose Fly, then drag |
 | Select | Click in the 3D view or the tree. A click in the tree also moves the camera there |
@@ -129,6 +129,6 @@ KN5_LOCAL_TRACK=/path/to/track corepack pnpm test --reporter=default   # also pa
 - `apps/cli`: `kn5-inspect`
 - `apps/web`: the viewer. `worker.ts` and `load.ts` read and parse, `validate.ts` runs the rules,
   `rows.ts` is the tree and what is hidden, `findings.ts` groups findings and finds their nodes, `surfaces.ts` is the surface patterns,
-  `view.ts` finds nodes again after a reload, `compare.ts` says what changed, `keys.ts` is the shortcuts,
+  `view.ts` finds nodes again after a reload, `compare.ts` says what changed, `keys.ts` is the shortcuts, `orbit.ts` turns the camera,
   `theme.ts` is the theme choice, `viewer.ts` is three.js. All colours are in `style.css`, also those of the 3D view
 - `fixtures/blender-sample.kn5`: made by an independent exporter with `fixtures/generate_blender_sample.py`

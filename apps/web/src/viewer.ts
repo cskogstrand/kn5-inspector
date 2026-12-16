@@ -13,6 +13,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Kn5Material, Kn5Node } from '@kn5-inspector/kn5-parser';
 import type { Surface } from '@kn5-inspector/track-folder';
 import { findGates, findSpawns, type SpawnKind } from './markers.ts';
+import { turnAround } from './orbit.ts';
 import { isMesh, isShown, type Filter, type Row } from './rows.ts';
 import { SURFACE_KINDS, SURFACE_STYLES, surfaceKind, type SurfaceKind } from './surfaces.ts';
 
@@ -100,8 +101,12 @@ export class Viewer {
     // Meshes never move, so their world matrices are set once.
     this.meshes.matrixWorldAutoUpdate = false;
 
+    // Before the controls: they zoom and pan by the distance to the target, so it is put as far away as what is under the cursor.
+    this.aimBeforeZoom(canvas);
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.zoomToCursor = true;
+    // They turn around the middle of the screen. `listen` turns around what is under the cursor.
+    this.controls.enableRotate = false;
     this.controls.addEventListener('change', () => { this.invalidate(); });
     this.camera.position.set(10, 8, 10);
     this.controls.update();
@@ -415,18 +420,54 @@ export class Viewer {
     this.controls.target.copy(this.camera.position).addScaledVector(this.camera.getWorldDirection(new Vector3()), distance);
   }
 
+  private aimBeforeZoom(canvas: HTMLCanvasElement): void {
+    const fingers = new Map<number, PointerEvent>();
+    const aim = (x: number, y: number) => {
+      const point = this.controls.enabled ? this.surfaceAt(x, y) : undefined;
+      if (point) this.keepTarget(this.camera.position.distanceTo(point));
+      return point;
+    };
+    let last: { x: number; y: number; time: number; point: Vector3 | undefined } | undefined;
+    canvas.addEventListener('wheel', ({ clientX: x, clientY: y, timeStamp: time }) => {
+      // Zooming keeps the point under the cursor, so a long scroll needs to find it once.
+      if (last?.point && time - last.time < 300 && Math.hypot(x - last.x, y - last.y) < 3 && this.controls.enabled) {
+        this.keepTarget(this.camera.position.distanceTo(last.point));
+        last.time = time;
+      } else last = { x, y, time, point: aim(x, y) };
+    }, { capture: true, passive: true });
+    canvas.addEventListener('pointerdown', (event) => {
+      if (event.pointerType !== 'touch') return;
+      fingers.set(event.pointerId, event);
+      const [a, b] = [...fingers.values()];
+      if (a && b) aim((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2);
+    }, { capture: true });
+    for (const type of ['pointerup', 'pointercancel'] as const) window.addEventListener(type, ({ pointerId }) => { fingers.delete(pointerId); });
+  }
+
   private listen(canvas: HTMLCanvasElement): void {
-    let down: { x: number; y: number; moved: boolean } | undefined;
+    let down: { x: number; y: number; moved: boolean; around?: Vector3 | undefined } | undefined;
     canvas.addEventListener('pointerdown', (event) => {
       canvas.focus();
       down = event.isPrimary ? { x: event.clientX, y: event.clientY, moved: false } : undefined;
       if (!this.controls.enabled) canvas.setPointerCapture(event.pointerId);
+      // With a key held the controls pan.
+      else if (down && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+        down.around = this.surfaceAt(event.clientX, event.clientY) ?? this.controls.target.clone();
+        this.keepTarget(this.camera.position.distanceTo(down.around));
+      }
     });
     canvas.addEventListener('webglcontextlost', () => { this.onLost(); });
     canvas.addEventListener('pointermove', (event) => {
       if (!down || !event.isPrimary) return;
       if (Math.hypot(event.clientX - down.x, event.clientY - down.y) > 4) down.moved = true;
-      if (this.controls.enabled) return;
+      if (this.controls.enabled) {
+        if (!down.around) return;
+        const perPixel = 2 * Math.PI / canvas.clientHeight, distance = this.distance();
+        turnAround(this.camera, down.around, -event.movementX * perPixel, -event.movementY * perPixel);
+        this.keepTarget(distance);
+        this.invalidate();
+        return;
+      }
       const turn = new Euler().setFromQuaternion(this.camera.quaternion, 'YXZ');
       turn.y -= event.movementX * 0.003;
       turn.x = Math.max(-1.55, Math.min(1.55, turn.x - event.movementY * 0.003));
@@ -460,10 +501,20 @@ export class Viewer {
     this.invalidate();
   }
 
-  private pick(event: PointerEvent): Row | undefined {
+  private rayAt(x: number, y: number): Raycaster {
     const { left, top, width, height } = this.renderer.domElement.getBoundingClientRect();
     const ray = new Raycaster();
-    ray.setFromCamera(new Vector2((event.clientX - left) / width * 2 - 1, 1 - (event.clientY - top) / height * 2), this.camera);
+    ray.setFromCamera(new Vector2((x - left) / width * 2 - 1, 1 - (y - top) / height * 2), this.camera);
+    return ray;
+  }
+
+  /** Undefined over the sky. shortcut: the gaps between leaves count as the tree, which matters little from a distance. */
+  private surfaceAt(x: number, y: number): Vector3 | undefined {
+    return this.rayAt(x, y).intersectObjects(this.drawn.filter(({ mesh }) => mesh.visible).map(({ mesh }) => mesh))[0]?.point;
+  }
+
+  private pick(event: PointerEvent): Row | undefined {
+    const ray = this.rayAt(event.clientX, event.clientY);
     ray.params.Line2 = { threshold: 8 };
     const hit = (objects: Object3D[]) => {
       let object = ray.intersectObjects(objects)[0]?.object;

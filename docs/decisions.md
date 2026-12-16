@@ -260,6 +260,9 @@ single peaks from different runs should not be compared.
 - **Physical and Visual switch the surfaces of the legend**: No physics is Visual, and the rest is Physical. With one state they cannot disagree.
 - **What the game does not draw is not in the note about what is hidden.** That is how a track starts, and it has a switch.
 - **N, P and H, since W A S D Q E move the camera.** They do nothing in a field or a list.
+- **Zooming goes to the surface under the cursor, and turning goes around it.** `OrbitControls` zooms in steps of the distance to its target and turns
+  around it, and the target started in the middle of the track. The target is now put as far away as that surface before each zoom and pan, and the
+  turning is our own (`orbit.ts`). Over the sky the last distance is used. The gaps between leaves count as the tree.
 - **The grouping is shared with the agent report** (`problems.ts`). The output of the command line is the same as before, byte for byte apart from the time.
 - **Low and wide windows get the panel at the side**: at 720 x 450, which is 1440 x 900 at 200% zoom, the findings are 323 px high and were 73.
 
