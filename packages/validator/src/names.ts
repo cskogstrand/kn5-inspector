@@ -7,7 +7,8 @@ const GATE = new RegExp(`^AC_(?:TIME_${NUMBER}|AB_START|AB_FINISH|OPEN_START|OPE
 const PREFIXES = /^AC_(POBJECT|AUDIO_|REVERB_|CREW_)/;
 
 export const isSpawn = (name: string) => SPAWN.test(name);
-export const isKnown = (name: string) => SPAWN.test(name) || GATE.test(name) || PREFIXES.test(name);
+export const isGate = (name: string) => GATE.test(name);
+export const isKnown = (name: string) => isSpawn(name) || isGate(name) || PREFIXES.test(name);
 
 export const withoutLeadingZeros = (name: string) => name.replace(/_0+(?=\d)/g, '_');
 
