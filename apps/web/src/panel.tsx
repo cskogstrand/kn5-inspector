@@ -1,5 +1,5 @@
 import { countBySeverity, formatAgent, formatJson, formatMarkdown, type Checked, type Finding, type Report, type Severity } from '@kn5-inspector/validator';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Comparison } from './compare.ts';
 import { coverage, groupFindings, type Problem, type RuleGroup } from './findings.ts';
 import { useShortcuts } from './keys.ts';
@@ -18,8 +18,6 @@ export function Findings({ validation, comparison, current, isKept, onJump, hidd
   const report = validation.state === 'done' ? validation.report : undefined;
   const groups = useMemo(() => report ? groupFindings(report) : [], [report]);
   const box = useRef<HTMLElement>(null);
-  // The facts about the node take the lower part of the panel, and would cover what was clicked.
-  useEffect(() => { if (!isKept) box.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' }); }, [current]);
   /** What was opened or closed by hand. */
   const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
   const toggle = (key: string, open: boolean) => { setToggled((before) => new Map(before).set(key, open)); };
@@ -38,8 +36,27 @@ export function Findings({ validation, comparison, current, isKept, onJump, hidd
   useShortcuts({ n: () => { step(1); }, p: () => { step(-1); } });
   const scrolled = useRef(0);
   useLayoutEffect(() => { if (report && !hidden && box.current) box.current.scrollTop = scrolled.current; }, [report, hidden]);
+  /** Where the current finding is in the list, and whether it can be seen. */
+  const place = useRef<{ top: number; isSeen: boolean }>(undefined);
+  const measure = () => {
+    const row = box.current?.querySelector('[aria-current="true"]')?.getBoundingClientRect(), list = box.current?.getBoundingClientRect();
+    return row && list && { top: row.top - list.top, isSeen: row.top >= list.top && row.bottom <= list.bottom + 1 };
+  };
+  // Before the next paint: scrolling is measured too, and would overwrite what is needed here.
+  useLayoutEffect(() => {
+    const before = place.current, now = measure();
+    // After a reload there can be more or less above it.
+    if (isKept && box.current && before && now) box.current.scrollTop += now.top - before.top;
+    // The facts about the node take the lower part of the panel, and would cover what was clicked.
+    if (!isKept || before?.isSeen) box.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
+    if (current) place.current = measure();
+  }, [current]);
   return (
-    <section ref={box} class="findings" aria-label="Findings" hidden={hidden} onScroll={(event) => { if (report) scrolled.current = event.currentTarget.scrollTop; }}>
+    <section ref={box} class="findings" aria-label="Findings" hidden={hidden} onScroll={(event) => {
+      if (!report) return;
+      scrolled.current = event.currentTarget.scrollTop;
+      if (current) place.current = measure();
+    }}>
       <div role="status">
         {validation.state === 'waiting' && <p>The track is checked as soon as it is shown.</p>}
         {validation.state === 'running' && <p>{validation.path === undefined ? 'Running the rules' : `Reading ${validation.path} to check every layout`}</p>}

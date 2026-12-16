@@ -194,12 +194,17 @@ test('after a reload it says what is fixed, new and unchanged, and the list is a
   expect(await list.evaluate((element) => element.scrollTop)).toBe(60);
   await expect(opened).toHaveAttribute('open');
 
+  const place = () => page.locator('[aria-current=true]').evaluate((row) => Math.round(row.getBoundingClientRect().top - (row.closest('.findings') as HTMLElement).getBoundingClientRect().top));
+  const placed = await place();
+
   // One is fixed, one is renamed, one of two with the same name is gone, and a file in front changes every number.
   writeFolder(info, 'Two', { 'road.kn5': several('NEW_FIRST', '1FOO_b', '1FOO_c', '1BAR') });
   await reload(page);
   await expect(since).toHaveText(/^Since \d\d:\d\d: 2 fixed, 1 new, \d+ unchanged\.$/);
   await expect(page.locator('[aria-current=true]')).toContainText('1FOO_b');
   await expect(page.locator('.rule li', { has: page.locator('.new') })).toHaveText(/1BAR/);
+  // There is more above it now, and it stays where it was.
+  expect(Math.abs(await place() - placed)).toBeLessThan(3);
   await page.locator('.gone summary').click();
   await expect(page.locator('.gone li')).toHaveText([/1FOO_a/, /1FOO_c/]);
   await page.screenshot({ path: info.outputPath('changed.png') });
