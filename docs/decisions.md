@@ -57,3 +57,21 @@ The matrix and `flipY` defaults were checked with three.js itself; nothing has b
 `fixtures/generate_blender_sample.py` runs the add-on at commit 5f0c163 in Blender 5.1.2. The add-on crashes there as shipped: it
 reads `loop.tangent` after freeing the mesh. The script works around it by copying that one vector; the add-on still writes the
 whole file.
+
+## Totals on the local track (phase 1 acceptance)
+
+Compared 16 December 2026. `parseKn5` gives exactly the reference numbers for all three files. They describe these builds
+only: check the size before comparing again, since the files change when the track is rebuilt.
+
+| File | Bytes | Vertices | Triangles | Meshes | Materials | Textures | Reference |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `gatebil.kn5` | 221,653,931 | 3,444,566 | 2,574,124 | 680 | 86 | 86 | Blender export log |
+| `gatebil_track.kn5` | 34,536,781 | 341,591 | 244,735 | 231 | 28 | 28 | Blender export log |
+| `rudskogen_motorsenter.kn5` | 674,375,055 | 3,609,867 | 2,746,038 | 2,193 | 225 | 250 | Python parser |
+
+- **Blender export log:** the track repo's `export_kn5_batched.py`, 12 December, as reported by the session working on that
+  track. It counts what the exporter wrote, not the Blender scene. File sizes at export were not reported; both files are dated
+  12 December.
+- **Python parser:** the track repo's `kn5_parse.py`, as reported by the same session. Its `kn5read.py`, run here, agrees.
+  This compares two parsers. There is no Blender number for this file, since it is edited by splicing bytes and never exported
+  whole.
