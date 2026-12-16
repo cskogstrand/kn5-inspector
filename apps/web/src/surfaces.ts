@@ -7,19 +7,20 @@ export type SurfaceKind = 'road' | 'grass' | 'kerb' | 'sand' | 'wall' | 'pit' | 
 
 /**
  * How a kind looks in the 3D view and the legend. Each has its own pattern, so the colour is not needed to tell them apart.
- * `pattern` says in GLSL where `second` goes, with `p` in screen pixels. `style.css` draws the same in the legend.
+ * `pattern` says in GLSL where the second colour goes, with `p` in screen pixels. `style.css` has the colours, `--s-road` and so on,
+ * and draws the same patterns in the legend.
  */
-export const SURFACE_STYLES: Record<SurfaceKind, { label: string; color: string; second: string; pattern: string }> = {
-  road: { label: 'ROAD', color: '#59636b', second: '#59636b', pattern: 'false' },
-  grass: { label: 'GRASS', color: '#4f9a46', second: '#35702e', pattern: 'mod(p.y, 8.) < 2.' },
-  kerb: { label: 'KERB', color: '#d8402f', second: '#ffffff', pattern: 'mod(p.x, 8.) < 4.' },
-  sand: { label: 'SAND', color: '#e3b04b', second: '#8f6715', pattern: 'length(mod(p, 8.) - 4.) < 1.6' },
-  wall: { label: 'WALL', color: '#3b62b8', second: '#a9c0f2', pattern: 'mod(p.x, 8.) < 1. || mod(p.y, 8.) < 1.' },
-  pit: { label: 'Pit lane', color: '#1fa3a8', second: '#0c5f63', pattern: 'mod(p.x - p.y, 8.) < 3.' },
-  custom: { label: 'Custom surface', color: '#8a56b5', second: '#d9bdf0', pattern: 'mod(p.x + p.y, 12.) < 3.' },
-  unknown: { label: 'No key, or several', color: '#f01fc0', second: '#2a0022', pattern: '(mod(p.x, 12.) < 6.) == (mod(p.y, 12.) < 6.)' },
+export const SURFACE_STYLES: Record<SurfaceKind, { label: string; pattern: string }> = {
+  road: { label: 'ROAD', pattern: 'false' },
+  grass: { label: 'GRASS', pattern: 'mod(p.y, 8.) < 2.' },
+  kerb: { label: 'KERB', pattern: 'mod(p.x, 8.) < 4.' },
+  sand: { label: 'SAND', pattern: 'length(mod(p, 8.) - 4.) < 1.6' },
+  wall: { label: 'WALL', pattern: 'mod(p.x, 8.) < 1. || mod(p.y, 8.) < 1.' },
+  pit: { label: 'Pit lane', pattern: 'mod(p.x - p.y, 8.) < 3.' },
+  custom: { label: 'Custom surface', pattern: 'mod(p.x + p.y, 12.) < 3.' },
+  unknown: { label: 'No key, or several', pattern: '(mod(p.x, 12.) < 6.) == (mod(p.y, 12.) < 6.)' },
   // Gaps instead of a second colour: they show the physics below, or that there is none.
-  none: { label: 'No physics', color: '#ffffff', second: 'transparent', pattern: 'mod(p.x + p.y, 8.) < 4.' },
+  none: { label: 'No physics', pattern: 'mod(p.x + p.y, 8.) < 6.' },
 };
 export const SURFACE_KINDS = Object.keys(SURFACE_STYLES) as SurfaceKind[];
 

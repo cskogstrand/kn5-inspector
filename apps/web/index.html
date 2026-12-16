@@ -4,6 +4,12 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>kn5-inspector</title>
+    <meta name="color-scheme" content="light dark">
+    <script>
+      // Before the first paint, so the wrong theme never shows. Same key as src/theme.ts.
+      try { document.documentElement.dataset.theme = localStorage.getItem('theme') ?? 'system'; } catch {}
+    </script>
+    <link rel="stylesheet" href="/src/style.css">
     <link rel="icon" href="data:,">
   </head>
   <body>

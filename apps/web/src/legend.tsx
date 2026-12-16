@@ -11,10 +11,9 @@ export function Legend({ rows, surfaces, isFolder }: { rows: readonly Row[]; sur
       <summary>What the colours mean</summary>
       <dl>
         {lines.map(({ kind, count, undrawn, keys }) => {
-          const { label, color, second } = SURFACE_STYLES[kind];
           return (
             <div key={kind} class={count === 0 ? 'empty' : ''}>
-              <dt><span class={`swatch ${kind}`} style={{ '--first': color, '--second': second }} />{label}{keys.length > 0 && `: ${keys.join(', ')}`}</dt>
+              <dt><span class={`swatch ${kind}`} />{SURFACE_STYLES[kind].label}{keys.length > 0 && `: ${keys.join(', ')}`}</dt>
               <dd>{count.toLocaleString('en')}{undrawn > 0 && kind !== 'none' && <small>{undrawn} invisible in game</small>}</dd>
             </div>
           );

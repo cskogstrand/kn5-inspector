@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { isShown, type Filter, type Row } from './rows.ts';
 
-const ROW_HEIGHT = matchMedia('(pointer: coarse)').matches ? 36 : 24;
+const ROW_HEIGHT = matchMedia('(pointer: coarse)').matches ? 44 : 24;
 /** Extra rows above and below what is visible, so scrolling does not show gaps. */
 const MARGIN = 10;
 

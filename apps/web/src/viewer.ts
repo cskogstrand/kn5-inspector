@@ -37,12 +37,8 @@ type Marker = {
   scales: boolean;
 };
 
-const SKY = new Color('#c3ced3');
 const NO_TEXTURE = new Color('#a3a7a4');
 const NO_MATERIAL = new MeshLambertMaterial({ color: '#d14fd1' });
-const SELECTED = '#0a6cff';
-const SPAWN_COLORS: Record<SpawnKind, string> = { start: '#f08a00', pit: '#1769d2', hotlap: '#c2187f' };
-const GATE_COLOR = '#d81e2c';
 const WALK = { KeyW: [0, 0, -1], KeyS: [0, 0, 1], KeyA: [-1, 0, 0], KeyD: [1, 0, 0], KeyE: [0, 1, 0], KeyQ: [0, -1, 0] } as const;
 
 export class Viewer {
@@ -68,6 +64,8 @@ export class Viewer {
   private marks: Marker[] = [];
   private surfaces: readonly Surface[] = [];
   private selected: Row | undefined;
+  private related: readonly Row[] = [];
+  private readonly sky = new Color();
   private mode: Mode = 'textured';
   private useLod = false;
   private dirty = true;
@@ -85,7 +83,7 @@ export class Viewer {
     this.labels.ariaHidden = 'true';
     container.append(canvas, this.labels);
 
-    this.scene.background = SKY;
+    this.updateTheme();
     const sun = new DirectionalLight('#fff6e6', 1.7);
     sun.position.set(0.5, 1, 0.3);
     this.scene.add(new AmbientLight('#ffffff', 0.8), new HemisphereLight('#e6f0f5', '#8c877c', 0.8), sun);
@@ -165,6 +163,7 @@ export class Viewer {
   /** `related` is marked too, such as the roof over a spawn. */
   select(row: Row | undefined, related: readonly Row[] = []): void {
     this.selected = row;
+    this.related = related;
     for (const child of this.selection.children) if (child instanceof Box3Helper) child.dispose();
     this.selection.clear();
     for (const marked of row ? [row, ...related] : []) {
@@ -177,7 +176,7 @@ export class Viewer {
         this.selection.add(overlay);
       }
       const bounds = this.boundsOf(marked);
-      if (!bounds.isEmpty()) this.selection.add(new Box3Helper(bounds, new Color(SELECTED)));
+      if (!bounds.isEmpty()) this.selection.add(new Box3Helper(bounds, OVERLAY.color));
     }
     for (const mark of this.marks) mark.label.classList.toggle('selected', row !== undefined && mark.rows.includes(row));
     this.invalidate();
@@ -191,6 +190,38 @@ export class Viewer {
       bounds.union(own.isEmpty() ? own.expandByPoint(new Vector3(...positionOf(row))) : own);
     }
     this.lookAt(bounds, 14);
+  }
+
+  /** Reads the colours of the current theme from `style.css`. Textures and meshes with textures keep their own. */
+  updateTheme(): void {
+    const probe = document.createElement('span');
+    this.container.append(probe);
+    // A custom property holds both themes. The browser picks one when it is used as a colour.
+    const read = (target: Color, name: string) => {
+      probe.style.color = `var(--${name})`;
+      target.setStyle(getComputedStyle(probe).color);
+    };
+    read(this.sky, 'sky');
+    this.scene.background = this.sky;
+    read(OVERLAY.color, 'marked');
+    read(UP_MATERIAL.color, 'up');
+    read(GATE_MATERIAL.color, 'gate');
+    for (const [kind, { color }] of Object.entries(SPAWN_MATERIALS)) read(color, kind);
+    for (const [kind, { material, second }] of SURFACE_MATERIALS) {
+      read(material.color, `s-${kind}`);
+      if (kind !== 'road' && kind !== 'none') read(second, `s-${kind}-2`);
+    }
+    probe.remove();
+    for (const { color, modes: { wireframe } } of this.materials.values()) {
+      if (wireframe instanceof MeshBasicMaterial) wireframe.color.copy(this.lineColor(color));
+    }
+    // The outline has its own copy of the colour.
+    this.select(this.selected, this.related);
+  }
+
+  /** Thin lines need more contrast than faces: darker than the material colour on a light background, lighter on a dark one. */
+  private lineColor(color: Color): Color {
+    return this.sky.getHSL({ h: 0, s: 0, l: 0 }).l > 0.3 ? color.clone().multiplyScalar(0.6) : color.clone().lerp(WHITE, 0.35);
   }
 
   /** Draws on the next frame. Nothing is drawn while nothing changes. */
@@ -224,7 +255,7 @@ export class Viewer {
   }
 
   private materialFor(row: Row): Material {
-    if (this.mode === 'surface') return SURFACE_MATERIALS.get(surfaceKind(row.node, this.surfaces)) as Material;
+    if (this.mode === 'surface') return (SURFACE_MATERIALS.get(surfaceKind(row.node, this.surfaces)) as PatternMaterial).material;
     const source = row.material;
     if (!source) return NO_MATERIAL;
     let known = this.materials.get(source);
@@ -237,7 +268,7 @@ export class Viewer {
   }
 
   private createMaterial(source: Kn5Material, row: Row, color: Color): Material {
-    if (this.mode === 'wireframe') return new MeshBasicMaterial({ color: color.clone().multiplyScalar(0.6), wireframe: true });
+    if (this.mode === 'wireframe') return new MeshBasicMaterial({ color: this.lineColor(color), wireframe: true });
     if (this.mode === 'material') return new MeshLambertMaterial({ color });
 
     const material = new MeshLambertMaterial({ color: NO_TEXTURE });
@@ -271,7 +302,7 @@ export class Viewer {
       object.add(up);
       object.renderOrder = up.renderOrder = 10;
       new Matrix4().fromArray(row.world).decompose(object.position, object.quaternion, new Vector3());
-      this.addMarker({ rows: [row], object, at: object.position, scales: true }, row.node.name, SPAWN_COLORS[kind]);
+      this.addMarker({ rows: [row], object, at: object.position, scales: true }, row.node.name, kind);
     }
     for (const { name, left, right } of findGates(rows)) {
       const ends = [left, right].filter((row) => row !== undefined);
@@ -282,14 +313,14 @@ export class Viewer {
       const object = new Line2(geometry, GATE_MATERIAL);
       object.renderOrder = 10;
       const label = to ? name : `${name}: only ${left ? '_L' : '_R'}`;
-      this.addMarker({ rows: ends, object, at: from.clone().lerp(end, 0.5), scales: false }, label, GATE_COLOR);
+      this.addMarker({ rows: ends, object, at: from.clone().lerp(end, 0.5), scales: false }, label, 'gate');
     }
   }
 
-  private addMarker(marker: Omit<Marker, 'label'>, text: string, color: string): void {
+  private addMarker(marker: Omit<Marker, 'label'>, text: string, color: SpawnKind | 'gate'): void {
     const label = document.createElement('span');
     label.textContent = text;
-    label.style.setProperty('--marker', color);
+    label.style.setProperty('--marker', `var(--${color})`);
     this.labels.append(label);
     marker.object.userData.row = marker.rows[0];
     this.markers.add(marker.object);
@@ -464,29 +495,33 @@ export class Viewer {
 
 const positionOf = ({ world }: Row) => [world[12] ?? 0, world[13] ?? 0, world[14] ?? 0] as const;
 
+const WHITE = new Color('#ffffff');
+/** Colours come from `updateTheme`. */
 const OVER = { depthTest: false, transparent: true };
-const OVERLAY = new MeshBasicMaterial({ color: SELECTED, opacity: 0.15, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+const OVERLAY = new MeshBasicMaterial({ opacity: 0.15, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+type PatternMaterial = { material: MeshLambertMaterial; second: Color };
 /** Patterns have a fixed size on the screen, so they look the same near, far and in the legend. */
-const SURFACE_MATERIALS = new Map(SURFACE_KINDS.map((kind): [SurfaceKind, Material] => {
-  const { color, second, pattern } = SURFACE_STYLES[kind];
-  const isGap = second === 'transparent';
+const SURFACE_MATERIALS = new Map(SURFACE_KINDS.map((kind): [SurfaceKind, PatternMaterial] => {
+  const { pattern } = SURFACE_STYLES[kind];
+  const second = new Color();
+  const isGap = kind === 'none';
   // Both sides, since a wall seen from behind has physics too. What has none gives way to physics at the same place.
-  const material = new MeshLambertMaterial({ color, side: DoubleSide, polygonOffset: isGap, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+  const material = new MeshLambertMaterial({ side: DoubleSide, polygonOffset: isGap, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
   material.customProgramCacheKey = () => kind;
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.second = { value: new Color(isGap ? color : second) };
+    shader.uniforms.second = { value: second };
     shader.fragmentShader = `uniform vec3 second;\n${shader.fragmentShader}`.replace('#include <color_fragment>', `#include <color_fragment>
       vec2 p = gl_FragCoord.xy / ${Math.min(devicePixelRatio, 2).toFixed(2)};
       if (${pattern}) ${isGap ? 'discard' : 'diffuseColor.rgb = second'};`);
   };
-  return [kind, material];
+  return [kind, { material, second }];
 }));
-const UP_MATERIAL = new MeshBasicMaterial({ color: '#2c9c3e', ...OVER });
-const GATE_MATERIAL = new LineMaterial({ color: GATE_COLOR, linewidth: 4, ...OVER });
+const UP_MATERIAL = new MeshBasicMaterial(OVER);
+const GATE_MATERIAL = new LineMaterial({ linewidth: 4, ...OVER });
 const SPAWN_MATERIALS = {
-  start: new MeshBasicMaterial({ color: SPAWN_COLORS.start, ...OVER }),
-  pit: new MeshBasicMaterial({ color: SPAWN_COLORS.pit, ...OVER }),
-  hotlap: new MeshBasicMaterial({ color: SPAWN_COLORS.hotlap, ...OVER }),
+  start: new MeshBasicMaterial(OVER),
+  pit: new MeshBasicMaterial(OVER),
+  hotlap: new MeshBasicMaterial(OVER),
 };
 /** A 4 m arrow along local +Z, the driving direction, and a 2 m bar along local +Y. */
 const SPAWN = mergeGeometries([

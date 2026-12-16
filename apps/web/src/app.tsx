@@ -10,6 +10,7 @@ import { Legend } from './legend.tsx';
 import { Findings, type Validation } from './panel.tsx';
 import { buildRows, listRows, type Filter, type Row } from './rows.ts';
 import { textureSource } from './textures.ts';
+import { applyTheme, parseTheme, readTheme } from './theme.ts';
 import { Tree } from './tree.tsx';
 import { Viewer, type CameraMode, type Mode } from './viewer.ts';
 
@@ -44,6 +45,9 @@ export function App() {
   const [camera, setCamera] = useState<CameraMode>('orbit');
   const [lod, setLod] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [theme, setTheme] = useState(() => readTheme());
+  const isNarrow = useMedia('(max-width: 760px)');
+  const isSystemDark = useMedia('(prefers-color-scheme: dark)');
   const [showPanel, setShowPanel] = useState(true);
   const [tab, setTab] = useState<'tree' | 'findings'>('tree');
   const [validation, setValidation] = useState<Validation>({ state: 'waiting' });
@@ -66,6 +70,10 @@ export function App() {
   }, []);
   useEffect(() => { viewer.current?.show(rows, surfaces); }, [rows]);
   useEffect(() => { viewer.current?.setFilter(shownBy); }, [rows, shownBy]);
+  useEffect(() => {
+    applyTheme(theme);
+    viewer.current?.updateTheme();
+  }, [theme, isSystemDark]);
   useEffect(() => { viewer.current?.setMode(mode); }, [mode]);
   useEffect(() => { viewer.current?.setCamera(camera); }, [camera]);
   useEffect(() => { viewer.current?.setLod(lod); }, [lod]);
@@ -184,9 +192,12 @@ export function App() {
   const toggleHidden = (row: Row) => { setFilter((before) => ({ ...before, hidden: toggled(before.hidden, row), revealed: new Set() })); };
   const found = validation.state === 'done' ? validation.report.findings.length : undefined;
 
+  const isEmpty = !opened && !progress;
+  const Title = opened ? 'h1' : 'strong';
+
   return (
     <div
-      class={`app ${showPanel ? '' : 'no-panel'}`}
+      class={`app ${isEmpty ? 'empty' : showPanel ? '' : 'no-panel'}`}
       onDragOver={(event) => { event.preventDefault(); setDragging(true); }}
       onDragLeave={(event) => { if (!event.relatedTarget) setDragging(false); }}
       onDrop={(event) => {
@@ -196,7 +207,7 @@ export function App() {
       }}
     >
       <header>
-        <strong title={opened?.track.name}>{opened?.track.name ?? 'kn5-inspector'}</strong>
+        <Title class="title" title={opened?.track.name}>{opened?.track.name ?? 'kn5-inspector'}</Title>
         {opened && opened.track.layouts.length > 1 && (
           <select aria-label="Layout" value={layoutId} onChange={(event) => { void showLayout(opened, event.currentTarget.value); }}>
             {opened.track.layouts.map(({ id }) => <option key={id} value={id}>{layoutName(id)}</option>)}
@@ -206,10 +217,11 @@ export function App() {
       </header>
 
       <div class="bar">
-        <div class="toolbar" role="toolbar" aria-label="View">
-          <Choice label="Colours" options={MODES} value={mode} onChange={setMode} />
+        <Choice label="Colours" options={MODES} value={mode} onChange={setMode} />
+        {isNarrow && <button type="button" popovertarget="view">View</button>}
+        <div class="view" id="view" popover={isNarrow ? 'auto' : undefined}>
           <Choice label="Camera" options={CAMERAS} value={camera} onChange={setCamera} />
-          <div class="checks">
+          <div class="checks" role="group" aria-label="Show">
             {SHOW.map(([key, label, title]) => (
               <label key={key} title={title}>
                 <input type="checkbox" checked={filter[key]} onChange={() => { setFilter({ ...filter, [key]: !filter[key] }); }} />{label}
@@ -219,13 +231,20 @@ export function App() {
               <input type="checkbox" checked={lod} onChange={() => { setLod(!lod); }} />LOD as in game
             </label>
           </div>
+          <label class="theme">Theme
+            <select value={theme} onChange={(event) => { setTheme(parseTheme(event.currentTarget.value)); }}>
+              <option value="system">System</option>
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+            </select>
+          </label>
+          {!isEmpty && <Pickers onPick={openTrack} folder="Open folder" files="Open files" />}
         </div>
-        {opened && <Pickers onPick={openTrack} folder="Open folder" files="Open files" />}
       </div>
 
       <main>
         <div class="stage" ref={stage} data-state={progress ? 'loading' : rows.length > 0 ? 'ready' : 'empty'} />
-        {!opened && !progress && (
+        {isEmpty && (
           <div class="welcome">
             <h1>Open an Assetto Corsa track</h1>
             <p>Drop the track folder here to see every layout, or drop one or more .kn5 files.</p>
@@ -264,6 +283,17 @@ export function App() {
       </aside>
     </div>
   );
+}
+
+function useMedia(query: string): boolean {
+  const [matches, setMatches] = useState(() => matchMedia(query).matches);
+  useEffect(() => {
+    const media = matchMedia(query);
+    const update = () => { setMatches(media.matches); };
+    media.addEventListener('change', update);
+    return () => { media.removeEventListener('change', update); };
+  }, [query]);
+  return matches;
 }
 
 function Pickers({ onPick, folder, files }: { onPick: (input: TrackInput | undefined) => void; folder: string; files: string }) {
