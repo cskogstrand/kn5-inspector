@@ -10,7 +10,7 @@ is the driving direction. Seen along +Z with Y up, local +X points **left**.
 
 | Evidence | Result |
 | --- | --- |
-| `fixtures/blender-sample.kn5` | The asymmetric L arrives as `(x, z, -y)`: a pure rotation, no mirroring. Winding unchanged. |
+| `fixtures/blender-sample.kn5` | The asymmetric L at Blender `(bx, by, bz)` arrives as `(bx, bz, -by)`: a pure rotation, no mirroring. Winding unchanged. |
 | Text textures on upright faces of the local track's main file, read as right-handed | 470 of 470 triangles unmirrored on seven textures (`rudskogen_logo`, `1_sign_1_2`, `rudskogen_motorsenter_text`, `bridgestone-logo`, `banner_assetto`, `polaris_banner`, `drs_sign_www`). Left-handed would mirror them all. Only `rudskogen_motorsenter_text` was opened to confirm that the image itself is not mirrored. |
 | `AC_TIME_0..2`, `_L` to `_R`, against the driving direction in `ai/fast_lane.ai` | `_R` is on the right only in a right-handed reading (dot product 1.00, 1.00, 0.90). |
 | `AC_START_0..2`, `AC_PIT_0..1`, `AC_HOTLAP_START_0` against the same line | Local +Z matches the driving direction (dot product ≥ 0.999). |
@@ -24,7 +24,14 @@ spec is not needed.
 Use `matrix.fromArray(node.transform)` without transposing, and set `matrixAutoUpdate = false`. World matrix = parent × local in
 three.js order, which its scene graph does by itself.
 
-**Blender:** kn5 `(x, y, z)` = Blender `(x, z, -y)`. With the moppius exporter, an empty drives along its local **-Y**.
+**Blender:** the two directions are different, so here are both, with `AC_START_0` from `fixtures/generate_blender_sample.py`:
+
+| From | To | Example |
+| --- | --- | --- |
+| Blender `(bx, by, bz)` | kn5 `(bx, bz, -by)` | (2, 0.5, 1) is stored as (2, 1, -0.5) |
+| kn5 `(kx, ky, kz)` | Blender `(kx, -kz, ky)` | (2, 1, -0.5) is at (2, 0.5, 1) |
+
+This is for an export that does not move, rotate or scale the scene. With the moppius exporter, an empty drives along its local **-Y**.
 
 ## V coordinate: V points down, do not flip it
 

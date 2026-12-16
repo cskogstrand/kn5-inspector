@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs';
+import { parseKn5 } from '@kn5-inspector/kn5-parser';
 import { scene, type SceneBuilder } from '@kn5-inspector/test-fixtures';
 import { describe, expect, test } from 'vitest';
 import { code, formatAgent, formatMarkdown, RULES, toBlender, validateFile } from '../src/index.ts';
+import { objectsAt } from '../src/scene.ts';
 import { at, FILES, ground, objects, quad, validate } from './helpers.ts';
 
 const time = new Date('2026-12-16T11:35:42Z');
@@ -24,12 +27,16 @@ describe('advice', () => {
   });
 });
 
-test('kn5 to Blender is the rotation in docs/decisions.md', () => {
-  // The asymmetric L of fixtures/blender-sample.kn5: Blender (x, y, z) arrives as (x, z, -y).
-  const fromBlender = ([x, y, z]: [number, number, number]): [number, number, number] => [x, z, -y];
-  expect(toBlender([1, 2, 3])).toEqual([1, -3, 2]);
-  expect(toBlender(fromBlender([4, 5, 6]))).toEqual([4, 5, 6]);
-  expect(toBlender([0, 0, 0])).toEqual([0, 0, 0]);
+test('positions in a real export come back as the ones in the Blender scene', () => {
+  const { root } = parseKn5(readFileSync(new URL('../../../fixtures/blender-sample.kn5', import.meta.url)));
+  const objects = [...objectsAt(root, new Set([1, 2, 3, 5])).values()];
+  // Left: as placed in fixtures/generate_blender_sample.py, for a mesh the centre of its bounds. Right: as stored in the kn5.
+  expect(objects.map(({ name, position }) => [name, toBlender(position), position])).toEqual([
+    ['1ROAD_L', [3, 1.5, 0], [3, 0, -1.5]],
+    ['AC_START_0', [2, 0.5, 1], [2, 1, -0.5]],
+    ['holder', [10, 20, 0], [10, 0, -20]],
+    ['SIGN', [11, 20, 1.5], [11, 1.5, -20]],
+  ]);
 });
 
 test('names become one code span that can be read back', () => {
@@ -50,6 +57,7 @@ test('a report has objects with file, parents, layouts and both positions', asyn
   const { advice } = RULES.find(({ id }) => id === 'R13') as (typeof RULES)[number];
   for (const part of [advice.consequence, advice.fix, advice.ask, advice.done]) expect(text).toContain(part);
   expect(text).toContain('--agent');
+  expect(text).toContain('not moved, rotated or scaled');
 });
 
 test('positions are those in the file, not moved by the models ini', async () => {
