@@ -35,7 +35,7 @@ export function Findings({ validation, current, onJump, hidden }: {
       {report && report.skipped.length > 0 && (
         <details class="skipped" open={report.skipped.some(({ reason }) => reason.includes('could not be read'))}>
           <summary>Some rules did not run</summary>
-          <ul>{report.skipped.map(({ ruleIds, reason }) => <li key={reason}>{reason} <span>{ruleIds.join(', ')}</span></li>)}</ul>
+          <ul>{report.skipped.map(({ ruleIds, reason }) => <li key={reason}><Message text={reason} /> <span>{ruleIds.join(', ')}</span></li>)}</ul>
         </details>
       )}
       {groups.map(({ severity, count, rules }) => (

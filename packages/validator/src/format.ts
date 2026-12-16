@@ -1,3 +1,4 @@
+import { code } from './text.ts';
 import { layoutName, RULES } from './validate.ts';
 import type { Finding, Report, Severity } from './types.ts';
 
@@ -41,7 +42,7 @@ export function formatMarkdown(report: Report): string {
       if (explanation !== undefined) lines.push(explanation, '');
     }
     const where = [
-      ...(file === undefined ? [] : [`\`${file}\``]),
+      ...(file === undefined ? [] : [code(file)]),
       ...(layouts.length === 0 || report.layouts.length < 2 ? []
         : [layouts.length === report.layouts.length ? 'all layouts' : layouts.map(layoutName).join(', ')]),
     ].join('; ');
@@ -52,4 +53,4 @@ export function formatMarkdown(report: Report): string {
   return `${lines.map((line) => line.replace(/\p{Cc}/gu, '?')).join('\n')}\n`;
 }
 
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
+export const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;

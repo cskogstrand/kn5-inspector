@@ -22,5 +22,5 @@ test('several loose kn5 are checked one by one, in the order of the report', asy
   expect(report.target).toBe('3 files');
   expect(report.findings.map(({ ruleId, file, layouts }) => [ruleId, file, layouts])).toEqual([['R07', 'b.kn5', []], ['R18', 'a.kn5', []]]);
   expect(report.skipped).toHaveLength(2);
-  expect(report.skipped[1]?.reason).toBe('c.kn5 could not be read: ended at byte 6');
+  expect(report.skipped[1]?.reason).toBe('`c.kn5` could not be read: `ended at byte 6`.');
 });

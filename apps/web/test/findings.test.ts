@@ -33,7 +33,7 @@ const flags = { castShadows: true, visible: false, transparent: false };
 const rows = buildRows([{ file: 'a.kn5' }], new Map([['a.kn5', scene().material('m').base('AC_PIT_0').base('holder', undefined, (g) => g.mesh('1WALL_roof', { flags })).build()]]));
 
 test('finds the node and the one it names', () => {
-  const roof = finding({ file: 'a.kn5', nodeIndex: 1, related: { file: 'a.kn5', nodePath: '', nodeIndex: 3 } });
+  const roof = finding({ file: 'a.kn5', nodeIndex: 1, related: { file: 'a.kn5', nodePath: '', nodeIndex: 3, object: { name: '1WALL_roof', parents: ['holder'], position: [0, 0, 0] } } });
   expect(rowsFor(roof, rows).map((row) => row.label)).toEqual(['AC_PIT_0', '1WALL_roof']);
   expect(rowsFor(finding({ file: 'a.kn5' }), rows)).toEqual([]);
   expect(rowsFor(finding({ file: 'b.kn5', nodeIndex: 1 }), rows)).toEqual([]);

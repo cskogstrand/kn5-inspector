@@ -1,5 +1,6 @@
 import type { Kn5Node } from '@kn5-inspector/kn5-parser';
 import type { Model, Vec3 } from '@kn5-inspector/track-folder';
+import type { FoundObject } from './types.ts';
 
 export type SceneNode = {
   node: Kn5Node;
@@ -24,6 +25,34 @@ export function flatten(root: Kn5Node, file: string, rootMatrix?: ArrayLike<numb
   };
   visit(root, '', undefined, false);
   return nodes;
+}
+
+/** Describes the nodes with these numbers in file order. */
+export function objectsAt(root: Kn5Node, indexes: ReadonlySet<number>): Map<number, FoundObject> {
+  const found = new Map<number, FoundObject>();
+  const nodes = flatten(root, '');
+  let next = 0;
+  const visit = (node: Kn5Node, parents: string[]) => {
+    const index = next++;
+    if (indexes.has(index)) found.set(index, { name: node.name, parents: parents.slice(1), position: positionOf(nodes[index] as SceneNode) });
+    for (const child of node.children) visit(child, [...parents, node.name]);
+  };
+  visit(root, []);
+  return found;
+}
+
+function positionOf({ node, world }: SceneNode): Vec3 {
+  if (node.kind === 'base') return translation(world);
+  const min: Vec3 = [Infinity, Infinity, Infinity], max: Vec3 = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < node.positions.length; i += 3) {
+    const [x, y, z] = [at(node.positions, i), at(node.positions, i + 1), at(node.positions, i + 2)];
+    for (const axis of [0, 1, 2] as const) {
+      const value = x * at(world, axis) + y * at(world, 4 + axis) + z * at(world, 8 + axis) + at(world, 12 + axis);
+      min[axis] = Math.min(min[axis], value);
+      max[axis] = Math.max(max[axis], value);
+    }
+  }
+  return [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
 }
 
 /**

@@ -1,6 +1,6 @@
 import type { Kn5Scene } from '@kn5-inspector/kn5-parser';
 import type { TrackFolder } from '@kn5-inspector/track-folder';
-import { RULES, validateFile, validateTrack, type Report } from '@kn5-inspector/validator';
+import { code, RULES, validateFile, validateTrack, type Report } from '@kn5-inspector/validator';
 
 const ORDER = { error: 0, warning: 1, info: 2 };
 
@@ -13,7 +13,7 @@ export function validateOpened(isFolder: boolean, track: TrackFolder, scenes: Re
   const reports = track.layouts.flatMap(({ models }) => models).map(({ file }): Report => {
     const scene = scenes.get(file);
     if (scene) return validateFile(file, scene);
-    const reason = `${file} could not be read: ${unreadable.get(file) ?? 'unknown reason'}`;
+    const reason = `${code(file)} could not be read: ${code(unreadable.get(file) ?? 'unknown reason')}.`;
     return { target: file, layouts: [], findings: [], skipped: [{ ruleIds: RULES.map((rule) => rule.id), reason }] };
   });
   const [only] = reports;

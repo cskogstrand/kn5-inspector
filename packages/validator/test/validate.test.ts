@@ -62,8 +62,8 @@ test('a kn5 that could not be read stops only the rules that need it', async () 
   expect(report.layouts).toEqual(['', 'b']);
   expect(report.findings.map(({ ruleId, layouts }) => [ruleId, layouts])).toEqual([['R04', ['']], ['R15', ['', 'b']], ['R02', ['']]]);
   expect(report.skipped.map(({ ruleIds, reason }) => [ruleIds.includes('R15'), ruleIds.includes('R04'), reason])).toEqual([
-    [true, false, 'cut.kn5 could not be read: ended at byte 6'],
-    [false, true, 'Layout b needs cut.kn5, which could not be read.'],
+    [true, false, '`cut.kn5` could not be read: `ended at byte 6`.'],
+    [false, true, 'Layout `b` needs `cut.kn5`, which could not be read.'],
   ]);
 });
 
@@ -101,7 +101,7 @@ Source: https://github.com/thesupersupersigma/rustyAC/blob/226a8cc7df5b/docs/map
 
 The game is reported to use a default surface: full grip, and the car body passes through it. Keys here: \`WALL\`, \`ROAD\`, \`GRASS\`, \`KERB\`, \`SAND\`, \`PITLANE\`, \`GRAVEL\`.
 
-- \`1BAD??[31mname\` starts with a number but contains no surface key. [\`extra.kn5\`; b]
+- \`1BAD\\n\\u001b[31mname\` starts with a number but contains no surface key. [\`extra.kn5\`; b]
 `);
   expect(JSON.parse(formatJson(report))).toMatchObject({
     target: 'track', layouts: ['', 'b'], counts: { error: 0, warning: 1, info: 0 }, findings: [{ ruleId: 'R13', file: 'extra.kn5', layouts: ['b'] }],

@@ -6,6 +6,7 @@ import { castDown } from '../raycast.ts';
 import { angleBetween, axisY, axisZ, translation, type SceneNode } from '../scene.ts';
 import { GUIDE, HAGN_KN5, HAGN_UI, RA_ATLAS, RA_SURFACE, RA_TIMING } from '../sources.ts';
 import { isPhysical } from '../surface.ts';
+import { code } from '../text.ts';
 import type { Draft, LayoutScene, Rule } from '../types.ts';
 
 const PIT = numbered('AC_PIT');
@@ -21,6 +22,12 @@ const spawnsOf = ({ nodes }: LayoutScene) =>
 // https://github.com/thesupersupersigma/rustyAC/blob/226a8cc7df5b/docs/port/tracks.md (stock tracks without a start grid)
 export const R01: Rule = {
   id: 'R01', title: 'Required spawns or gates are missing', source: GUIDE, scope: 'layout',
+  advice: {
+    consequence: 'A session may not start without a pit spawn. Without gates no lap is timed, and without start or hotlap spawns those modes have nowhere to place the car.',
+    fix: 'Add an empty (Add > Empty > Arrows) for each missing name and give it exactly that name. Put a spawn about 1 m above the road, upright and facing the driving direction. A gate is two empties at road height, one on each side of the track: `_L` on the driver\'s left and `_R` on the right.',
+    ask: 'Where should the missing spawns or gates be, and which way is the track driven, if the scene does not show it?',
+    done: 'Each missing name exists once as an empty that is part of the export.',
+  },
   check({ nodes }) {
     const names = firstByName(nodes);
     const none = (pattern: RegExp) => ![...names.keys()].some((name) => pattern.test(name));
@@ -51,13 +58,19 @@ export const R01: Rule = {
 // https://assettocorsamods.net/threads/build-your-first-track-basic-guide.12/
 export const R02: Rule = {
   id: 'R02', title: 'Not the objects recommended for a circuit', source: GUIDE, scope: 'layout',
+  advice: {
+    consequence: 'Probably none. The guide calls these the recommended minimum, and some tracks that come with the game have fewer.',
+    fix: 'Add the missing empties next to the ones with number 0, with the next number in the name. Leave extra gates as they are.',
+    ask: 'Is the extra pit, start or gate wanted at all?',
+    done: 'The names in the finding exist as empties, or the person has said that they are not wanted.',
+  },
   check({ nodes }) {
     const names = firstByName(nodes);
     if (isAtoB(names)) return [];
     const findings: Draft[] = [];
     // A missing number 0 is R01 or R03.
     const missing = [['AC_PIT_0', 'AC_PIT_1'], ['AC_START_0', 'AC_START_1'], ['AC_TIME_0_L', 'AC_TIME_1_L'], ['AC_TIME_0_R', 'AC_TIME_1_R']]
-      .flatMap(([first = '', second = '']) => names.has(first) && !names.has(second) ? [`\`${second}\``] : []);
+      .flatMap(([first = '', second = '']) => names.has(first) && !names.has(second) ? [code(second)] : []);
     if (missing.length > 0) {
       findings.push({ severity: 'info', message: `The guide recommends two pits, two starts and two gates. Missing: ${missing.join(', ')}.` });
     }
@@ -73,13 +86,18 @@ export const R02: Rule = {
 // https://github.com/thesupersupersigma/rustyAC/blob/226a8cc7df5b/crates/rustyac-physics/src/track/timing.rs (stops at a gap)
 export const R03: Rule = {
   id: 'R03', title: 'Numbering has gaps or leading zeros', source: RA_TIMING, scope: 'layout',
+  advice: {
+    consequence: 'The game counts from 0 and stops at the first missing number, so every spawn or gate after a gap is ignored. A name with a leading zero is not found.',
+    fix: 'Rename the empties so each series runs 0, 1, 2 and so on without gaps or leading zeros, for example `AC_PIT_7` and not `AC_PIT_07`. Keep the order, and rename `_L` and `_R` of a gate together. Blender adds `.001` when a name is taken, so free the new name first.',
+    done: 'Sorted by number, each series starts at 0 and has no gap, and no name ends in `.001`.',
+  },
   check({ nodes }) {
     const names = firstByName(nodes);
     const findings: Draft[] = [];
     for (const [name, at] of names) {
       const fixed = withoutLeadingZeros(name);
       if (fixed !== name && /^AC_(START|PIT|HOTLAP_START|TIME_ATTACK|TIME)_/.test(name) && isKnown(fixed)) {
-        findings.push({ severity: 'error', at, message: `\`${name}\` has a leading zero, so the game does not find it. Use \`${fixed}\`.` });
+        findings.push({ severity: 'error', at, message: `${code(name)} has a leading zero, so the game does not find it. Use ${code(fixed)}.` });
       }
     }
     for (const [prefix, suffix] of [['AC_START', ''], ['AC_PIT', ''], ['AC_HOTLAP_START', ''], ['AC_TIME_ATTACK', ''], ['AC_TIME', '_[LR]']] as const) {
@@ -100,6 +118,12 @@ export const R03: Rule = {
 // https://www.sites.google.com/site/hagn99/assettocorsa/modding/tracks/ui/ui_track-json
 export const R04: Rule = {
   id: 'R04', title: 'Too few pits, or no usable `pitboxes`', source: HAGN_UI, scope: 'layout',
+  advice: {
+    consequence: 'Servers and launchers offer more cars than there are places in the pits. What happens to the extra cars is not known.',
+    fix: 'Either add `AC_PIT_n` empties until the count matches, or lower `pitboxes` in the `ui_track.json` of the layout. If `pitboxes` is missing, set it to the number of pits, as text: `"pitboxes": "24"`.',
+    ask: 'Which number is right: the one in `ui_track.json` or the number of pits in the scene?',
+    done: 'The number of `AC_PIT_n` from 0 without a gap is at least `pitboxes` in every layout named below.',
+  },
   check({ layout, nodes }) {
     if (layout.uiError !== undefined || layout.missing.some((path) => path.endsWith('ui_track.json'))) return []; // R22
     if (layout.pitboxes === undefined) {
@@ -116,6 +140,12 @@ export const R04: Rule = {
 // https://www.sites.google.com/site/hagn99/assettocorsa/modding/tracks/track-kn5
 export const R05: Rule = {
   id: 'R05', title: 'Fewer starts than pits', source: HAGN_KN5, scope: 'layout',
+  advice: {
+    consequence: 'A race with a full field has cars without a place on the grid.',
+    fix: 'Add `AC_START_n` empties with the next numbers, continuing the pattern of the grid, upright and facing the driving direction.',
+    ask: 'Is the layout meant for races with a full grid? Layouts for drifting or free driving can be right with fewer starts.',
+    done: 'There are as many `AC_START_n` as `AC_PIT_n`, both counted from 0.',
+  },
   check({ nodes }) {
     const names = firstByName(nodes);
     const starts = countFromZero(numbersOf(names.keys(), START));
@@ -131,6 +161,11 @@ export const R05: Rule = {
 // https://github.com/thesupersupersigma/rustyAC/blob/226a8cc7df5b/crates/rustyac-physics/src/track/timing.rs
 export const R06: Rule = {
   id: 'R06', title: 'Gate without its `_L` or `_R`', source: HAGN_KN5, scope: 'layout',
+  advice: {
+    consequence: 'The game stops at the first gate that is not complete. That gate and every later one do not count, so laps or sectors are not timed.',
+    fix: 'Add the missing empty on the other side of the track: `_L` is on the driver\'s left and `_R` on the right. If it exists under a slightly different name, rename it instead.',
+    done: 'Every gate has both `_L` and `_R`, one on each side of the track.',
+  },
   check({ nodes }) {
     const names = firstByName(nodes);
     return [...names].flatMap(([name, at]): Draft[] => {
@@ -138,7 +173,7 @@ export const R06: Rule = {
       const other = name.slice(0, -1) + (name.endsWith('L') ? 'R' : 'L');
       if (names.has(other)) return [];
       const later = name.startsWith('AC_TIME_') ? ' and every later `AC_TIME` gate' : '';
-      return [{ severity: 'error', at, message: `\`${name}\` has no matching \`${other}\`, so this gate${later} does not work.` }];
+      return [{ severity: 'error', at, message: `${code(name)} has no matching ${code(other)}, so this gate${later} does not work.` }];
     });
   },
 };
@@ -148,6 +183,12 @@ export const R06: Rule = {
 // https://github.com/thesupersupersigma/rustyAC/blob/226a8cc7df5b/docs/map/track_surface.md (AC_ nodes are hidden)
 export const R07: Rule = {
   id: 'R07', title: 'Unknown `AC_` name', source: RA_SURFACE, scope: 'file',
+  advice: {
+    consequence: 'A name that is almost right is not found, so that spawn or gate does not exist for the game. Every object with a name starting with `AC_` is reported to be hidden, and one guide says that unknown names can stop the track from loading.',
+    fix: 'If the finding suggests a name, rename the object to exactly that, with the same capitals. Blender adds `.001` when a name is taken, so first find out what holds the name. If the object is something to look at, give it a name that does not start with `AC_`.',
+    ask: 'What is the object for, if the finding suggests no name? It can belong to a script or to an extension such as Custom Shaders Patch.',
+    done: 'The name is exactly as suggested, or no longer starts with `AC_`.',
+  },
   check({ nodes, audioNodes }) {
     return nodes.flatMap((at): Draft[] => {
       const { name, kind } = at.node;
@@ -157,11 +198,11 @@ export const R07: Rule = {
       if (intended !== undefined) {
         // Only a leading zero is R03.
         return withoutLeadingZeros(name) === intended ? []
-          : [{ severity: 'error', at, message: `\`${name}\` looks like \`${intended}\`, but the game only finds the exact name.` }];
+          : [{ severity: 'error', at, message: `${code(name)} looks like ${code(intended)}, but the game only finds the exact name.` }];
       }
       return name.startsWith('AC_') ? [{
         severity: 'warning', at,
-        message: `\`${name}\` is not a documented \`AC_\` name.`,
+        message: `${code(name)} is not a documented \`AC_\` name.`,
         explanation: 'The game is reported to hide every node that starts with `AC_`. One guide says unknown names can stop loading.',
       }] : [];
     });
@@ -172,6 +213,12 @@ export const R07: Rule = {
 // https://github.com/thesupersupersigma/rustyAC/blob/226a8cc7df5b/crates/rustyac-physics/src/track/loader.rs
 export const R08: Rule = {
   id: 'R08', title: 'Spawn is a mesh, or exists twice', source: GUIDE, scope: 'layout',
+  advice: {
+    consequence: 'A spawn that is only a mesh has no position of its own, so cars could start at the origin of the track. Of two spawns with the same name only the first is used.',
+    fix: 'For a mesh: add an empty with the same position, direction and name, and delete the mesh or make it a child of the empty under another name. For a double: remove the one that is not wanted, or give it the next free number.',
+    ask: 'Which of the two spawns is the right one, if the name exists twice?',
+    done: 'Each spawn name exists once among all the files of the layout, and it is an empty.',
+  },
   check({ nodes }) {
     const spawns = nodes.filter(({ node }) => isSpawn(node.name));
     const bases = spawns.filter(({ node }) => node.kind === 'base');
@@ -179,11 +226,11 @@ export const R08: Rule = {
     return [
       ...[...firstByName(spawns)].filter(([name]) => !first.has(name)).map(([name, at]): Draft => ({
         severity: 'error', at,
-        message: `\`${name}\` is a mesh without a dummy. A mesh has no position or direction of its own in a kn5, so the spawn would end up at the origin.`,
+        message: `${code(name)} is a mesh without a dummy. A mesh has no position or direction of its own in a kn5, so the spawn would end up at the origin.`,
       })),
       ...bases.filter((at) => first.get(at.node.name) !== at).map((at): Draft => ({
         severity: 'warning', at,
-        message: `\`${at.node.name}\` exists more than once. The first one, in \`${first.get(at.node.name)?.file ?? ''}\`, is used and this one is ignored.`,
+        message: `${code(at.node.name)} exists more than once. The first one, in ${code(first.get(at.node.name)?.file ?? '')}, is used and this one is ignored.`,
       })),
     ];
   },
@@ -192,15 +239,20 @@ export const R08: Rule = {
 // https://assettocorsamods.net/threads/build-your-first-track-basic-guide.12/ (Y up, Z forward). Both limits are our own.
 export const R09: Rule = {
   id: 'R09', title: 'Spawn does not stand upright', source: GUIDE, scope: 'file',
+  advice: {
+    consequence: 'The car could be placed facing the wrong way or leaning.',
+    fix: 'Rotate the empty so it stands upright: in the kn5 its local +Y axis points up and its local +Z in the driving direction. A lean of 90° usually means that the axes were not converted for the game. If the scale is 0 on any axis, set it to 1.',
+    done: 'The axes of the empty match those of a spawn without a finding.',
+  },
   check({ nodes }) {
     return nodes.flatMap((at): Draft[] => {
       if (at.node.kind !== 'base' || !isSpawn(at.node.name)) return [];
       const angle = angleBetween(axisY(at.node.transform), UP);
       if (angle <= 15) return [];
-      if (Number.isNaN(angle)) return [{ severity: 'error', at, message: `\`${at.node.name}\` has no direction: its scale is zero or not a number.` }];
+      if (Number.isNaN(angle)) return [{ severity: 'error', at, message: `${code(at.node.name)} has no direction: its scale is zero or not a number.` }];
       return [{
         severity: angle > 45 ? 'error' : 'warning', at,
-        message: `The Y axis of \`${at.node.name}\` leans ${angle.toFixed(0)}° from straight up. It should point up, with Z in the driving direction.`,
+        message: `The Y axis of ${code(at.node.name)} leans ${angle.toFixed(0)}° from straight up. It should point up, with Z in the driving direction.`,
       }];
     });
   },
@@ -213,6 +265,12 @@ const ROOF_HEIGHT = 0.5;
 // https://github.com/thesupersupersigma/rustyAC/blob/226a8cc7df5b/docs/atlas/track.md
 export const R10: Rule = {
   id: 'R10', title: 'Roof over a spawn, or no ground below it', source: RA_TIMING, scope: 'layout',
+  advice: {
+    consequence: 'The game is reported to put each car on the first physical surface below a point 10 m above its spawn. Under a physical roof the car can start on top of the roof. Without ground it can fall.',
+    fix: 'For a roof: keep it visible but take away its physics above the spawns. Separate the roof faces from the mesh (Edit Mode, P > Selection) and give the new object a name that does not start with a number. Keep the walls physical. For missing ground: put the spawn about 1 m above the road, or check that the road below has a name such as `1ROAD_main` and faces up (Mesh > Normals > Recalculate Outside).',
+    ask: 'May the roof lose its physics, or should the spawns move out from under it instead? Some tracks have their pits in a garage on purpose.',
+    done: 'No mesh with a name that starts with a number has a face that points up between 0.5 and 10 m above the spawn, and there is one below it.',
+  },
   check(scene) {
     const meshes = scene.nodes.filter(({ node }) => isPhysical(node));
     if (meshes.length === 0) return []; // R12
@@ -222,12 +280,12 @@ export const R10: Rule = {
       const hit = hits[i];
       const name = at.node.name;
       if (!hit) {
-        return [{ severity: 'error', at, message: `No physical surface that faces up was found from 10 m above to 90 m below \`${name}\`, so there is nothing to stand on.` }];
+        return [{ severity: 'error', at, message: `No physical surface that faces up was found from 10 m above to 90 m below ${code(name)}, so there is nothing to stand on.` }];
       }
       const above = hit.y - translation(at.world)[1];
       return above <= ROOF_HEIGHT ? [] : [{
         severity: 'warning', at, related: hit.mesh,
-        message: `\`${hit.mesh.node.name}\` is ${above.toFixed(1)} m above \`${name}\`.`,
+        message: `${code(hit.mesh.node.name)} is ${above.toFixed(1)} m above ${code(name)}.`,
         explanation: 'The game is reported to place each car on the first physical surface below a point 10 m above the spawn. Cars could start on top of these.',
       }];
     });
@@ -243,6 +301,12 @@ const REVERSED = 135;
 // https://github.com/thesupersupersigma/rustyAC/blob/226a8cc7df5b/docs/atlas/track.md (gates count in one direction)
 export const R11: Rule = {
   id: 'R11', title: 'Start and gate 0 point in different directions', source: RA_ATLAS, scope: 'layout',
+  advice: {
+    consequence: 'Cars start against the driving direction, or gate 0 does not count laps because it only works in one direction.',
+    fix: 'Look at which one is wrong. If the start faces the wrong way, turn `AC_START_0` and the rest of the grid by 180° about the vertical axis. If the gate is wrong, swap the names of `AC_TIME_0_L` and `AC_TIME_0_R` so that `_L` is on the driver\'s left.',
+    ask: 'Which way is the track driven, if the scene does not show it?',
+    done: 'Seen from above in the driving direction, the start points forward and `AC_TIME_0_L` is on the left.',
+  },
   check({ nodes }) {
     const bases = firstByName(nodes.filter(({ node }) => node.kind === 'base'));
     const start = bases.get('AC_START_0');
