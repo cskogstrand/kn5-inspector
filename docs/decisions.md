@@ -75,3 +75,29 @@ only: check the size before comparing again, since the files change when the tra
 - **Python parser:** the track repo's `kn5_parse.py`, as reported by the same session. Its `kn5read.py`, run here, agrees.
   This compares two parsers. There is no Blender number for this file, since it is edited by splicing bytes and never exported
   whole.
+
+## Validator (step 2)
+
+The rules follow [rules-research.md](rules-research.md). These choices fill its gaps or differ from it:
+
+- **R11 warns above 135°, not 90°.** At 90° it gave a false warning on the local track: `fri_garasje` starts inside a garage,
+  91° to the lap and 94 m from gate 0. A start turned by mistake is about 180° off. It also says nothing when the
+  `AC_START_n` point in opposite directions.
+- **R12 accepts a mesh with no or several surface keys.** The default surface it gets counts as valid track, so an Error would
+  be false. R13 and R14 report the mesh.
+- **R10 ignores a surface less than 0.5 m above the spawn.** The game's ray lifts such a spawn to the ground. Own limit.
+- **Follow-on findings are left out.** A missing number 0 is R03 when higher numbers exist, else R01. A layout where no kn5 can be loaded
+  gives R20 only, and the object rules are listed as not checked.
+- **R07 ignores unknown names in lower case** such as `ac_unit_roof`. Only near misses of a known name count there.
+- **A `models_<x>.ini` without `ui/<x>/ui_track.json`** gives an R22 Warning and is not checked, since it may be a leftover.
+- **Ini files are read with the game's reported quirks**: no spaces before `=`, first non-empty value wins.
+- **Exit code 2** covers usage and read failures for all commands, `dump` included (it used 1 before).
+
+**Open: do transforms move the physics?** `POSITION`/`ROTATION` and parent matrices are applied to meshes and spawns, as the plan says.
+One decompilation project says the game uses neither for physics: mesh vertices and spawn matrices are used as stored
+([loader.rs](https://github.com/thesupersupersigma/rustyAC/blob/226a8cc7df5b/crates/rustyac-physics/src/track/loader.rs)). If so, R10 and R11 are
+wrong for tracks with such transforms. The local track has none, so it cannot decide this. R09 uses the node's own matrix.
+
+**Checked on the local track** (16 December 2026, `rudskogen_motorsenter.kn5` of 674,375,055 bytes): 0 errors, 43 warnings, 4 info. A
+separate Python script on that repo's `kn5read.py` gives the same 18 two-key meshes, 25 roofed spawns (0 of 76 in `spawn_std`) and 15 unused
+materials.
