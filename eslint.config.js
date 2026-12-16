@@ -1,7 +1,7 @@
 import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 
-export default tseslint.config(js.configs.recommended, ...tseslint.configs.strict, {
+export default tseslint.config({ ignores: ['**/dist/', '**/test-results/', '**/playwright-report/'] }, js.configs.recommended, ...tseslint.configs.strict, {
   files: ['packages/{kn5-parser,track-folder,validator}/src/**'],
   rules: {
     // These packages also run in a browser worker.

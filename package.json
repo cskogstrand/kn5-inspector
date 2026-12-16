@@ -6,7 +6,9 @@
   "engines": { "node": ">=24" },
   "scripts": {
     "test": "vitest run",
-    "build": "tsc",
+    "test:e2e": "corepack pnpm --filter @kn5-inspector/web test:e2e",
+    "dev": "corepack pnpm --filter @kn5-inspector/web dev",
+    "build": "tsc && corepack pnpm --filter @kn5-inspector/web build",
     "lint": "eslint ."
   },
   "devDependencies": {

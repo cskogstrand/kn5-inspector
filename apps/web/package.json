@@ -1,0 +1,25 @@
+{
+  "name": "@kn5-inspector/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@kn5-inspector/kn5-parser": "workspace:*",
+    "@kn5-inspector/track-folder": "workspace:*",
+    "@kn5-inspector/validator": "workspace:*",
+    "preact": "^11.3.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@kn5-inspector/test-fixtures": "workspace:*",
+    "@playwright/test": "^1.66.0",
+    "@types/three": "^0.187.0",
+    "vite": "^8.4.4"
+  }
+}
