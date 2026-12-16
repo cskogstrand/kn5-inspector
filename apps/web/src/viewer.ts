@@ -1,7 +1,7 @@
 import {
   AmbientLight, Box3, Box3Helper, BufferAttribute, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DirectionalLight, Euler, Group,
   HemisphereLight, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PerspectiveCamera, Raycaster, Scene, Sphere, Vector2,
-  Vector3, WebGLRenderer, type Material, type Object3D, type Texture,
+  Vector3, WebGLRenderer, DoubleSide, type Material, type Object3D, type Texture,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Line2 } from 'three/addons/lines/Line2.js';
@@ -9,10 +9,12 @@ import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Kn5Material, Kn5Node } from '@kn5-inspector/kn5-parser';
+import type { Surface } from '@kn5-inspector/track-folder';
 import { findGates, findSpawns, type SpawnKind } from './markers.ts';
 import { isMesh, isShown, type Filter, type Row } from './rows.ts';
+import { SURFACE_KINDS, SURFACE_STYLES, surfaceKind, type SurfaceKind } from './surfaces.ts';
 
-export type Mode = 'textured' | 'wireframe' | 'material';
+export type Mode = 'textured' | 'wireframe' | 'material' | 'surface';
 export type CameraMode = 'orbit' | 'fly';
 
 /** Finds the diffuse texture of a material. Undefined when it has none, or it cannot be shown. */
@@ -64,6 +66,7 @@ export class Viewer {
   private readonly pressed = new Set<string>();
   private drawn: Drawn[] = [];
   private marks: Marker[] = [];
+  private surfaces: readonly Surface[] = [];
   private selected: Row | undefined;
   private mode: Mode = 'textured';
   private useLod = false;
@@ -102,7 +105,8 @@ export class Viewer {
   }
 
   /** Shows a layout. Geometry and textures of nodes seen before are reused. */
-  show(rows: readonly Row[]): void {
+  show(rows: readonly Row[], surfaces: readonly Surface[]): void {
+    this.surfaces = surfaces;
     this.meshes.clear();
     this.clearMarkers();
     this.drawn = rows.filter((row) => isMesh(row.node)).map((row) => this.createMesh(row));
@@ -158,28 +162,34 @@ export class Viewer {
     this.invalidate();
   }
 
-  select(row: Row | undefined): void {
+  /** `related` is marked too, such as the roof over a spawn. */
+  select(row: Row | undefined, related: readonly Row[] = []): void {
     this.selected = row;
     for (const child of this.selection.children) if (child instanceof Box3Helper) child.dispose();
     this.selection.clear();
-    if (row) {
-      const mesh = this.drawn.find((item) => item.row === row)?.mesh;
+    for (const marked of row ? [row, ...related] : []) {
+      const mesh = this.drawn.find((item) => item.row === marked)?.mesh;
       if (mesh) {
         const overlay = new Mesh(mesh.geometry, OVERLAY);
         overlay.matrixAutoUpdate = false;
         overlay.matrix.copy(mesh.matrixWorld);
+        overlay.userData.of = mesh;
         this.selection.add(overlay);
       }
-      const bounds = this.boundsOf(row);
+      const bounds = this.boundsOf(marked);
       if (!bounds.isEmpty()) this.selection.add(new Box3Helper(bounds, new Color(SELECTED)));
     }
     for (const mark of this.marks) mark.label.classList.toggle('selected', row !== undefined && mark.rows.includes(row));
     this.invalidate();
   }
 
-  focus(row: Row): void {
-    const bounds = this.boundsOf(row);
-    if (bounds.isEmpty()) bounds.expandByPoint(new Vector3(...positionOf(row)));
+  /** Moves the camera to see all of `rows`. */
+  focus(...rows: Row[]): void {
+    const bounds = new Box3();
+    for (const row of rows) {
+      const own = this.boundsOf(row);
+      bounds.union(own.isEmpty() ? own.expandByPoint(new Vector3(...positionOf(row))) : own);
+    }
     this.lookAt(bounds, 14);
   }
 
@@ -214,6 +224,7 @@ export class Viewer {
   }
 
   private materialFor(row: Row): Material {
+    if (this.mode === 'surface') return SURFACE_MATERIALS.get(surfaceKind(row.node, this.surfaces)) as Material;
     const source = row.material;
     if (!source) return NO_MATERIAL;
     let known = this.materials.get(source);
@@ -419,13 +430,12 @@ export class Viewer {
     // Close to the eye only when looking at something close: it keeps depth precise far away.
     this.camera.near = Math.max(0.1, Math.min(5, this.distance() * 0.005));
     this.camera.updateProjectionMatrix();
-    // A hidden node that is selected keeps its outline only.
-    const overlay = this.selection.children.find((child) => child instanceof Mesh);
     for (const { row, mesh, shown, lod } of this.drawn) {
       const distance = lod && this.useLod ? eye.distanceTo(lod.center) : 0;
       mesh.visible = shown && (!lod || row === this.selected || (distance >= lod.near && distance < lod.far));
-      if (overlay && row === this.selected) overlay.visible = mesh.visible;
     }
+    // A hidden node that is selected keeps its outline only.
+    for (const child of this.selection.children) if (child.userData.of) child.visible = (child.userData.of as Object3D).visible;
     for (const { object, at, scales } of this.marks) if (scales) object.scale.setScalar(Math.max(1, eye.distanceTo(at) * 0.006));
     this.renderer.render(this.scene, this.camera);
     this.placeLabels();
@@ -456,6 +466,21 @@ const positionOf = ({ world }: Row) => [world[12] ?? 0, world[13] ?? 0, world[14
 
 const OVER = { depthTest: false, transparent: true };
 const OVERLAY = new MeshBasicMaterial({ color: SELECTED, opacity: 0.15, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+/** Patterns have a fixed size on the screen, so they look the same near, far and in the legend. */
+const SURFACE_MATERIALS = new Map(SURFACE_KINDS.map((kind): [SurfaceKind, Material] => {
+  const { color, second, pattern } = SURFACE_STYLES[kind];
+  const isGap = second === 'transparent';
+  // Both sides, since a wall seen from behind has physics too. What has none gives way to physics at the same place.
+  const material = new MeshLambertMaterial({ color, side: DoubleSide, polygonOffset: isGap, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+  material.customProgramCacheKey = () => kind;
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.second = { value: new Color(isGap ? color : second) };
+    shader.fragmentShader = `uniform vec3 second;\n${shader.fragmentShader}`.replace('#include <color_fragment>', `#include <color_fragment>
+      vec2 p = gl_FragCoord.xy / ${Math.min(devicePixelRatio, 2).toFixed(2)};
+      if (${pattern}) ${isGap ? 'discard' : 'diffuseColor.rgb = second'};`);
+  };
+  return [kind, material];
+}));
 const UP_MATERIAL = new MeshBasicMaterial({ color: '#2c9c3e', ...OVER });
 const GATE_MATERIAL = new LineMaterial({ color: GATE_COLOR, linewidth: 4, ...OVER });
 const SPAWN_MATERIALS = {

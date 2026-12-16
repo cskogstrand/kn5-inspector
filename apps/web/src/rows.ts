@@ -22,7 +22,14 @@ export type Row = {
   material: Kn5Material | undefined;
 };
 
-export type Filter = Record<Group, boolean> & { undrawn: boolean; hidden: ReadonlySet<Row> };
+export type Filter = Record<Group, boolean> & {
+  undrawn: boolean;
+  /** Also show undrawn meshes that have physics. */
+  physics: boolean;
+  hidden: ReadonlySet<Row>;
+  /** Shown whatever the rest says. */
+  revealed: ReadonlySet<Row>;
+};
 
 export const isMesh = (node: Kn5Node) => node.kind !== 'base';
 
@@ -54,7 +61,9 @@ export function buildRows(models: readonly Pick<Model, 'file' | 'path' | 'placem
 }
 
 export function isShown(row: Row, filter: Filter): boolean {
-  if ((row.group && !filter[row.group]) || (row.undrawn && !filter.undrawn)) return false;
+  if (filter.revealed.has(row)) return true;
+  if (row.group && !filter[row.group]) return false;
+  if (row.undrawn && !filter.undrawn && !(filter.physics && isPhysical(row.node))) return false;
   for (let at: Row | undefined = row; at; at = at.parent) if (filter.hidden.has(at)) return false;
   return true;
 }

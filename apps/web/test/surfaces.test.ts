@@ -1,0 +1,45 @@
+import { scene } from '@kn5-inspector/test-fixtures';
+import { BUILT_IN_SURFACES } from '@kn5-inspector/track-folder';
+import { expect, test } from 'vitest';
+import { buildRows, isShown, type Filter } from '../src/rows.ts';
+import { describeSurface, surfaceKind, surfaceLegend } from '../src/surfaces.ts';
+
+const surface = (key: string, isPitlane = false) => ({ key, isValidTrack: true, isPitlane });
+const surfaces = [...BUILT_IN_SURFACES, surface('BOXES', true), surface('PIT'), surface('GRAVEL')];
+const flags = { castShadows: true, visible: false, transparent: false };
+const names = ['1ROAD', '1GRASS', '1KERB', '1SAND', '1WALL', '1BOXES', '1PIT', '1GRAVEL', '1FOO', '1SAND_ROAD', 'ROAD'];
+const builder = scene().material('m');
+for (const name of names) builder.mesh(name);
+const rows = buildRows([{ file: 'a' }], new Map([['a', builder.mesh('1WALL_x', { flags }).mesh('TREE', { flags }).skinned('1ROAD_flag').build()]]));
+const node = (name: string) => {
+  const row = rows.find(({ label }) => label === name);
+  if (!row) throw new Error(name);
+  return row.node;
+};
+
+test('the kind follows the matched surface, and the pit lane its flag and not its name', () => {
+  expect(names.map((name) => surfaceKind(node(name), surfaces))).toEqual(
+    ['road', 'grass', 'kerb', 'sand', 'wall', 'pit', 'custom', 'custom', 'unknown', 'unknown', 'none']);
+  expect(surfaceKind(node('1ROAD_flag'), surfaces)).toBe('none');
+  // The same mesh in a layout with other surfaces.
+  expect(surfaceKind(node('1GRAVEL'), BUILT_IN_SURFACES)).toBe('unknown');
+});
+
+test('says the surface in words', () => {
+  expect(['1ROAD', '1BOXES', '1GRAVEL', '1FOO', '1SAND_ROAD', 'ROAD'].map((name) => describeSurface(node(name), surfaces))).toEqual([
+    'ROAD', 'BOXES (pit lane)', 'GRAVEL (custom)', 'the name has no known key', 'unclear, the name has several keys: ROAD, SAND', 'none, this mesh has no physics',
+  ]);
+});
+
+test('the legend counts every kind, and names the keys of those that stand for several', () => {
+  const legend = Object.fromEntries(surfaceLegend(rows, surfaces).map(({ kind, ...line }) => [kind, line]));
+  expect(legend).toMatchObject({
+    wall: { count: 2, undrawn: 1, keys: [] }, pit: { count: 1, keys: ['BOXES'] }, custom: { count: 2, keys: ['PIT', 'GRAVEL'] }, none: { count: 3, undrawn: 1 },
+  });
+  expect(surfaceLegend([], surfaces)).toHaveLength(9);
+});
+
+test('physics that is invisible in game can be shown without the rest that is', () => {
+  const filter: Filter = { physical: true, visual: true, ac: true, undrawn: false, physics: true, hidden: new Set(), revealed: new Set() };
+  expect(rows.filter((row) => row.undrawn && isShown(row, filter)).map((row) => row.label)).toEqual(['1WALL_x']);
+});

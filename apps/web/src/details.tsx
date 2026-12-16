@@ -1,8 +1,10 @@
+import type { Surface } from '@kn5-inspector/track-folder';
 import type { Row } from './rows.ts';
+import { describeSurface } from './surfaces.ts';
 import { describe } from './tree.tsx';
 
 /** Everything the file says about one node. */
-export function Details({ row }: { row: Row }) {
+export function Details({ row, surfaces }: { row: Row; surfaces: readonly Surface[] }) {
   const { node, material } = row;
   const flags = Object.entries({ active: node.active, ...(node.kind !== 'base' && node.flags), ...(node.kind === 'mesh' && { renderable: node.renderable }) });
   const facts: [string, string][] = [['Type', `${describe(row)} (${node.kind})`]];
@@ -11,6 +13,7 @@ export function Details({ row }: { row: Row }) {
     facts.push(['Position', [12, 13, 14].map((i) => (row.world[i] ?? 0).toFixed(2)).join(', ')]);
   } else {
     facts.push(
+      ['Surface', describeSurface(node, surfaces)],
       ['Size', `${count(node.positions.length / 3)} vertices, ${count(node.indices.length / 3)} triangles`],
       ['Material', material ? `${material.name} (${material.shader})` : `number ${node.materialId}, not in the file`],
       ['Layer', String(node.layer)],

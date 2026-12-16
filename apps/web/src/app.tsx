@@ -1,18 +1,21 @@
 import type { Kn5Scene } from '@kn5-inspector/kn5-parser';
-import type { TrackFolder } from '@kn5-inspector/track-folder';
-import { layoutName } from '@kn5-inspector/validator';
+import type { Surface, TrackFolder } from '@kn5-inspector/track-folder';
+import { layoutName, type Finding } from '@kn5-inspector/validator';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { TrackSession, type Progress } from './client.ts';
 import { Details } from './details.tsx';
+import { layoutFor, reveal, rowsFor } from './findings.ts';
 import { fromDrop, fromPicker, type TrackInput } from './input.ts';
+import { Legend } from './legend.tsx';
+import { Findings, type Validation } from './panel.tsx';
 import { buildRows, listRows, type Filter, type Row } from './rows.ts';
 import { textureSource } from './textures.ts';
 import { Tree } from './tree.tsx';
 import { Viewer, type CameraMode, type Mode } from './viewer.ts';
 
-type Opened = { session: TrackSession; track: TrackFolder; scenes: Map<string, Kn5Scene> };
+type Opened = { session: TrackSession; track: TrackFolder; isFolder: boolean; scenes: Map<string, Kn5Scene> };
 
-const MODES: [Mode, string][] = [['textured', 'Textured'], ['wireframe', 'Wireframe'], ['material', 'Materials']];
+const MODES: [Mode, string][] = [['textured', 'Textured'], ['wireframe', 'Wireframe'], ['material', 'Materials'], ['surface', 'Surfaces']];
 const CAMERAS: [CameraMode, string][] = [['orbit', 'Orbit'], ['fly', 'Fly']];
 const SHOW: ['physical' | 'visual' | 'ac' | 'undrawn', string, string][] = [
   ['physical', 'Physical', 'Meshes with a surface number, such as 1ROAD'],
@@ -20,7 +23,8 @@ const SHOW: ['physical' | 'visual' | 'ac' | 'undrawn', string, string][] = [
   ['ac', 'AC objects', 'Spawns, timing gates and other AC_ objects'],
   ['undrawn', 'Invisible in game', 'Meshes that are inactive, not visible or not renderable'],
 ];
-const ALL: Filter = { physical: true, visual: true, ac: true, undrawn: false, hidden: new Set() };
+const NO_SURFACES: readonly Surface[] = [];
+const ALL: Filter = { physical: true, visual: true, ac: true, undrawn: false, physics: false, hidden: new Set(), revealed: new Set() };
 
 export function App() {
   const stage = useRef<HTMLDivElement>(null);
@@ -40,12 +44,19 @@ export function App() {
   const [camera, setCamera] = useState<CameraMode>('orbit');
   const [lod, setLod] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const [showTree, setShowTree] = useState(true);
+  const [showPanel, setShowPanel] = useState(true);
+  const [tab, setTab] = useState<'tree' | 'findings'>('tree');
+  const [validation, setValidation] = useState<Validation>({ state: 'waiting' });
+  /** The finding that was clicked last, and the nodes it is about. */
+  const [jump, setJump] = useState<{ finding: Finding; rows: Row[] }>();
+  const surfaces = opened?.track.layouts.find(({ id }) => id === layoutId)?.surfaces ?? NO_SURFACES;
+  // Physics works where the game draws nothing, and that mode is about physics.
+  const shownBy = useMemo(() => ({ ...filter, physics: mode === 'surface' }), [filter, mode]);
 
   useEffect(() => {
     const created = new Viewer(stage.current as HTMLDivElement);
     created.onSelect = (row) => {
-      setSelected(row);
+      select(row);
       // A match elsewhere in the tree would stay out of sight.
       setQuery('');
       if (row) setOpen((before) => withAncestors(before, row));
@@ -53,12 +64,14 @@ export function App() {
     created.onLost = () => { setProblems(['The browser ran out of graphics memory or reset it. Open the track again.']); };
     viewer.current = created;
   }, []);
-  useEffect(() => { viewer.current?.show(rows); }, [rows]);
-  useEffect(() => { viewer.current?.setFilter(filter); }, [rows, filter]);
+  useEffect(() => { viewer.current?.show(rows, surfaces); }, [rows]);
+  useEffect(() => { viewer.current?.setFilter(shownBy); }, [rows, shownBy]);
   useEffect(() => { viewer.current?.setMode(mode); }, [mode]);
   useEffect(() => { viewer.current?.setCamera(camera); }, [camera]);
   useEffect(() => { viewer.current?.setLod(lod); }, [lod]);
-  useEffect(() => { viewer.current?.select(selected); }, [rows, selected]);
+  useEffect(() => { viewer.current?.select(selected, jump?.rows.slice(1)); }, [rows, selected, jump]);
+  // After `show`, which looks at the whole layout.
+  useEffect(() => { if (jump) viewer.current?.focus(...jump.rows); }, [jump]);
 
   async function openTrack(input: TrackInput | undefined) {
     if (!input) {
@@ -69,15 +82,17 @@ export function App() {
     viewer.current?.clear();
     setOpened(undefined);
     setRows([]);
-    setSelected(undefined);
+    select(undefined);
     setProblems([]);
     setTextureProblems([]);
+    setValidation({ state: 'waiting' });
     setProgress('opening');
-    const current = session.current = new TrackSession(input, setProgress);
+    const current = session.current = new TrackSession(input, (read) => { if (awaited.current === read.path) setProgress(read); });
+    current.onValidating = (path) => { if (session.current === current) setValidation({ state: 'running', path }); };
     try {
       const track = await current.track;
       const scenes = new Map<string, Kn5Scene>();
-      const next = { session: current, track, scenes };
+      const next = { session: current, track, isFolder: input.isFolder, scenes };
       if (viewer.current) {
         viewer.current.loadTexture = textureSource(current.files, scenes, viewer.current.hasS3tc, (problem) => {
           if (session.current === current) setTextureProblems((before) => [...before, problem]);
@@ -89,11 +104,19 @@ export function App() {
       if (session.current !== current) return;
       setProgress(undefined);
       setProblems([messageOf(error)]);
+      setValidation({ state: 'failed', message: messageOf(error) });
+      return;
     }
+    const result = await current.validate().then(
+      (report): Validation => ({ state: 'done', report }), (error: unknown): Validation => ({ state: 'failed', message: messageOf(error) }));
+    if (session.current === current) setValidation(result);
   }
 
   const wantedLayout = useRef('');
-  async function showLayout({ session: current, track, scenes }: Opened, id: string) {
+  /** The file the layout on its way in is waiting for. Others are read for validation, out of sight. */
+  const awaited = useRef<string>(undefined);
+  /** Returns the nodes, unless another layout or track was asked for meanwhile. */
+  async function showLayout({ session: current, track, scenes }: Opened, id: string): Promise<Row[] | undefined> {
     const layout = track.layouts.find((candidate) => candidate.id === id);
     if (!layout) return;
     const isCurrent = () => session.current === current && wantedLayout.current === id;
@@ -106,6 +129,8 @@ export function App() {
       ...layout.models.length === 0 ? ['This layout names no kn5 file, so there is nothing to show. Open the .kn5 files directly to see them.'] : [],
     ];
     for (const path of new Set(layout.models.flatMap((model) => model.path ?? []))) {
+      awaited.current = path;
+      if (!scenes.has(path)) setProgress({ path, read: 0, total: current.files.get(path)?.size ?? 0 });
       try {
         const scene = await current.load(path);
         scenes.set(path, scene);
@@ -114,30 +139,54 @@ export function App() {
       }
       if (!isCurrent()) return;
     }
+    awaited.current = undefined;
     const next = buildRows(layout.models, scenes);
     setProblems(found);
-    setSelected(undefined);
+    select(undefined);
     setFilter((before) => ({ ...before, hidden: new Set() }));
     // With many files the list of files is the useful start.
     setOpen(new Set(next.filter((row) => row.depth === 0 && layout.models.length === 1)));
     setRows(next);
     setProgress(undefined);
+    return next;
+  }
+
+  /** Every selection goes through here, so what the last finding revealed is hidden again. */
+  function select(row: Row | undefined): void {
+    setSelected(row);
+    setJump(undefined);
+    setFilter((before) => before.revealed.size > 0 ? reveal(before, []) : before);
+  }
+
+  async function jumpTo(finding: Finding): Promise<void> {
+    if (!opened) return;
+    const id = layoutFor(finding, layoutId);
+    const inLayout = id === layoutId && !progress ? rows : await showLayout(opened, id);
+    const found = inLayout ? rowsFor(finding, inLayout) : [];
+    const [first] = found;
+    if (!first) return;
+    select(first);
+    setQuery('');
+    setOpen((before) => withAncestors(before, first));
+    setFilter((before) => reveal(before, found));
+    setJump({ finding, rows: found });
   }
 
   const listed = useMemo(() => listRows(rows, open, query), [rows, open, query]);
   const warnings = [...problems, ...textureProblems];
 
   const choose = (row: Row) => {
-    setSelected(row);
+    select(row);
     // So it is still in the list when the search is cleared.
     setOpen((before) => withAncestors(before, row));
     viewer.current?.focus(row);
   };
-  const toggleHidden = (row: Row) => { setFilter((before) => ({ ...before, hidden: toggled(before.hidden, row) })); };
+  const toggleHidden = (row: Row) => { setFilter((before) => ({ ...before, hidden: toggled(before.hidden, row), revealed: new Set() })); };
+  const found = validation.state === 'done' ? validation.report.findings.length : undefined;
 
   return (
     <div
-      class={`app ${showTree ? '' : 'no-tree'}`}
+      class={`app ${showPanel ? '' : 'no-panel'}`}
       onDragOver={(event) => { event.preventDefault(); setDragging(true); }}
       onDragLeave={(event) => { if (!event.relatedTarget) setDragging(false); }}
       onDrop={(event) => {
@@ -153,21 +202,23 @@ export function App() {
             {opened.track.layouts.map(({ id }) => <option key={id} value={id}>{layoutName(id)}</option>)}
           </select>
         )}
-        <button type="button" class="tree-toggle" aria-pressed={showTree} onClick={() => { setShowTree(!showTree); }}>Tree</button>
+        <button type="button" class="panel-toggle" aria-pressed={showPanel} onClick={() => { setShowPanel(!showPanel); }}>Panel</button>
       </header>
 
-      <div class="toolbar" role="toolbar" aria-label="View">
-        <Choice label="Colours" options={MODES} value={mode} onChange={setMode} />
-        <Choice label="Camera" options={CAMERAS} value={camera} onChange={setCamera} />
-        <div class="checks">
-          {SHOW.map(([key, label, title]) => (
-            <label key={key} title={title}>
-              <input type="checkbox" checked={filter[key]} onChange={() => { setFilter({ ...filter, [key]: !filter[key] }); }} />{label}
+      <div class="bar">
+        <div class="toolbar" role="toolbar" aria-label="View">
+          <Choice label="Colours" options={MODES} value={mode} onChange={setMode} />
+          <Choice label="Camera" options={CAMERAS} value={camera} onChange={setCamera} />
+          <div class="checks">
+            {SHOW.map(([key, label, title]) => (
+              <label key={key} title={title}>
+                <input type="checkbox" checked={filter[key]} onChange={() => { setFilter({ ...filter, [key]: !filter[key] }); }} />{label}
+              </label>
+            ))}
+            <label title="On: meshes appear at the distances stored in the file. Off: everything, in full detail, at any distance">
+              <input type="checkbox" checked={lod} onChange={() => { setLod(!lod); }} />LOD as in game
             </label>
-          ))}
-          <label title="On: meshes appear at the distances stored in the file. Off: everything, in full detail, at any distance">
-            <input type="checkbox" checked={lod} onChange={() => { setLod(!lod); }} />LOD as in game
-          </label>
+          </div>
         </div>
         {opened && <Pickers onPick={openTrack} folder="Open folder" files="Open files" />}
       </div>
@@ -182,6 +233,7 @@ export function App() {
             <p class="quiet">The files are read on this computer and not sent anywhere.</p>
           </div>
         )}
+        {mode === 'surface' && rows.length > 0 && !progress && <Legend rows={rows} surfaces={surfaces} isFolder={opened?.isFolder ?? false} />}
         {progress && <Loading progress={progress} />}
         {warnings.length > 0 && (
           <details class="problems" open={problems.some((problem) => !problem.startsWith('Missing'))}>
@@ -193,11 +245,22 @@ export function App() {
       </main>
 
       <aside>
-        <input type="search" placeholder="Search by name" aria-label="Search nodes by name" value={query}
-          onInput={(event) => { setQuery(event.currentTarget.value); }} />
-        <Tree rows={listed} open={open} searching={query.trim() !== ''} filter={filter} selected={selected}
-          onSelect={choose} onToggle={(row) => { setOpen(toggled(open, row)); }} onToggleHidden={toggleHidden} />
-        {selected && <Details row={selected} />}
+        <div class="choice tabs" role="group" aria-label="Panel">
+          <button type="button" aria-pressed={tab === 'tree'} onClick={() => { setTab('tree'); }}>Tree</button>
+          <button type="button" aria-pressed={tab === 'findings'} onClick={() => { setTab('findings'); }}>
+            Findings{found !== undefined ? ` (${found})` : validation.state === 'running' ? ', checking' : ''}
+          </button>
+        </div>
+        {tab === 'tree' && (
+          <>
+            <input type="search" placeholder="Search by name" aria-label="Search nodes by name" value={query}
+              onInput={(event) => { setQuery(event.currentTarget.value); }} />
+            <Tree rows={listed} open={open} searching={query.trim() !== ''} filter={shownBy} selected={selected}
+              onSelect={choose} onToggle={(row) => { setOpen(toggled(open, row)); }} onToggleHidden={toggleHidden} />
+          </>
+        )}
+        <Findings validation={validation} current={jump?.finding} onJump={(finding) => { void jumpTo(finding); }} hidden={tab !== 'findings'} />
+        {selected && <Details row={selected} surfaces={surfaces} />}
       </aside>
     </div>
   );
