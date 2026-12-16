@@ -13,8 +13,8 @@ One lead session orchestrates. Each step below runs in its own session.
 | 3 Viewer | `apps/web` | 2 | Done |
 | 4 Validation panel | `apps/web` | 3 | Done |
 | 4b UI pass and dark mode | `apps/web` | 4 | Done |
-| 5 Reload, surface filter, agent report | `apps/web`, `apps/cli`, `packages/validator` | 4b | Started |
-| 6 Final critique | Report only, then agreed fixes in `apps/web` | 5 | Waiting |
+| 5 Reload, surface filter, agent report | `apps/web`, `apps/cli`, `packages/validator` | 4b | Done |
+| 6 Final critique | Report only, then agreed fixes in `apps/web` | 5 | Started |
 
 Steps 1 and 1b run in parallel because they share no files. The rest run in order, as the spec requires.
 A step is done when the spec's acceptance criteria for that phase are met and the lead has checked the result.
