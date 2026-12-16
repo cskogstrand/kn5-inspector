@@ -129,3 +129,34 @@ the disk cache.
 | Longest block of the page | 337 ms | 106 ms |
 
 60 fps is the display's limit, so the real margin is unknown.
+
+## Validation panel (step 4)
+
+- **The worker reads the other layouts' files after the first layout is shown**, one at a time, so a layout picked meanwhile goes first. Each
+  kn5 is still parsed once. Its geometry is sent to the page only when a layout with it is shown.
+- **`validateTrack` takes a list of unreadable files.** Rules that need them are listed in `skipped`. Without that list it still throws, and the
+  command line still stops.
+- **R10 findings have `related`, the roof.** The finding is about the spawn, and the roof was only named in the message. This adds a field to the JSON
+  of the command line too.
+- **A jump reveals only its own objects**, until something else is selected. Turning on "Invisible in game" instead would show every collision wall.
+- **Several loose kn5 files are checked one by one.** Nothing says that they belong together, so no layout rules run.
+- **Surface patterns are fixed to the screen**, so they match the legend at any distance. They slide over the meshes when the camera moves.
+- **Meshes without physics have gaps.** All share the same gaps, so only physics or the background can be seen through them. They are also pushed back
+  slightly in depth, so physics at the same place is drawn in front.
+- **Physical meshes are drawn from both sides in this mode.** So a road that faces down looks fine here, and no rule finds it except R10 under a spawn.
+- **The pit lane is the `IS_PITLANE` flag**, and a key such as `PIT` without it is a custom surface.
+
+**Measured** 16 December 2026 on the local track, same machine and browser as step 3:
+
+| | Step 4 | Step 3 |
+| --- | --- | --- |
+| Shown on screen | 0.8 to 1.1 s | 1.0 to 3.1 s (a colder cache, so not a gain) |
+| Other files read after that | 0.4 to 0.5 s | |
+| Rules, every layout | 0.40 to 0.47 s, in the worker | |
+| Longest block of the page, loading and checking | 106 to 162 ms | 337 ms |
+| Page buffers / worker buffers, all files parsed | 376 MB / 252 MB | 376 MB / 127 MB (main only) |
+| The same after every layout was shown | 310 MB / 176 MB | 362 MB / 199 MB (`gatebil`) |
+| Renderer process, peak | 1,209 to 1,264 MB | about 1,050 MB |
+| `gatebil` in the surface mode, turning | 60 fps, worst frame 17 ms | 60 fps, worst frame 33 ms (textured) |
+
+One block of 725 ms was seen once while switching layouts in the surface mode, and not in five later runs. The cause is unknown.

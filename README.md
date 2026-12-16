@@ -2,8 +2,7 @@
 
 Open and validate Assetto Corsa track files (`.kn5`) locally, without the game. See [initial-spec.md](initial-spec.md).
 
-Working today: the 3D viewer, and the validator as a command line tool. The viewer does not show findings yet; see
-[docs/plan.md](docs/plan.md).
+A 3D viewer with a findings panel, and the same checks as a command line tool. What is planned: [docs/plan.md](docs/plan.md).
 
 Needs Node 24 or newer and corepack.
 
@@ -32,8 +31,23 @@ all kn5 files of the layout in one scene; each file is parsed once. Missing file
   `_L` to `_R`.
 - **Invisible in game** shows meshes the game never draws, such as collision walls.
 - **LOD as in game** shows each mesh only at the distances stored in the file. When off, the most detailed version is always shown.
+- **Surfaces** colours each mesh by the surface its name gives it in this layout, with a pattern per kind and a legend. Meshes with
+  physics are shown even when the game does not draw them. Meshes without physics are striped with gaps: physics behind them shows
+  through, so stripes over empty background mean that nothing is there to drive on.
 - Only diffuse textures are shown, with simple light. Detail textures and AC shaders are not, so blended ground looks blurred
   up close. A texture that cannot be shown is grey and listed as a problem.
+
+### Findings
+
+The track is checked by itself once it is on screen, every layout of it. The Findings tab lists what the command line would for the
+same folder, by severity and rule; a rule with more than five findings starts closed.
+
+- **Click a finding** to select its object and move there, in another layout if needed. The object is shown even if it was hidden, until
+  you select something else. Findings about a file or folder cannot be clicked.
+- **Export JSON** and **Export Markdown** save exactly what `kn5-inspect` prints.
+- A file that cannot be read does not stop the rest. The rules that needed it are listed under "Some rules did not run". The command line
+  stops with exit code 2 instead.
+- Several loose `.kn5` files are checked one by one, with the rules that work on a single file.
 
 `corepack pnpm build` writes static files to `apps/web/dist`. Serve them with any web server; opening `index.html` from disk does not
 work. Tested in Chromium only.
@@ -52,7 +66,8 @@ rules that need the folder or another file, and the output lists them.
 
 Output is Markdown: errors, then warnings, then info, each with a rule ID, the source of the rule, the file and the layouts it
 applies to. The main layout is called `(main)`, and `""` in JSON. `nodeIndex` in JSON is the node's place in the file, counted
-from the root (0), since several nodes can have the same path.
+from the root (0), since several nodes can have the same path. `related` is another node the message names, such as the roof over a
+spawn (R10).
 
 | Exit code | Meaning |
 | --- | --- |
@@ -81,5 +96,6 @@ KN5_LOCAL_TRACK=/path/to/track corepack pnpm test --reporter=default   # also pa
   rule in `src/rules/`
 - `packages/test-fixtures`: kn5 writer, scene builder and in-memory folder for tests
 - `apps/cli`: `kn5-inspect`
-- `apps/web`: the viewer. `worker.ts` and `load.ts` read and parse, `rows.ts` is the tree and what is hidden, `viewer.ts` is three.js
+- `apps/web`: the viewer. `worker.ts` and `load.ts` read and parse, `validate.ts` runs the rules,
+  `rows.ts` is the tree and what is hidden, `findings.ts` groups findings and finds their nodes, `surfaces.ts` is the surface colours, `viewer.ts` is three.js
 - `fixtures/blender-sample.kn5`: made by an independent exporter with `fixtures/generate_blender_sample.py`
