@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
-import { scene } from '@kn5-inspector/test-fixtures';
-import { formatJson, formatMarkdown, placedRoot, validateFile } from '../src/index.ts';
+import { memoryFiles, scene } from '@kn5-inspector/test-fixtures';
+import { readTrackFolder } from '@kn5-inspector/track-folder';
+import { formatJson, formatMarkdown, placedRoot, validateFile, validateTrack } from '../src/index.ts';
 import { castDown } from '../src/raycast.ts';
 import { flatten } from '../src/scene.ts';
 import { at, FILES, ground, objects, quad, validate } from './helpers.ts';
@@ -47,6 +48,29 @@ test('a layout without any model skips the object rules instead of reporting eve
   const report = await validate({ ...FILES, 'models.ini': ini('gone.kn5') });
   expect(report.findings.map((finding) => finding.ruleId)).toEqual(['R20']);
   expect(report.skipped[0]?.ruleIds).toContain('R01');
+});
+
+test('a kn5 that could not be read stops only the rules that need it', async () => {
+  const files = memoryFiles('track', {
+    ...FILES, ...inLayout('b'), 'models.ini': ini('track.kn5'), 'models_b.ini': ini('track.kn5', 'cut.kn5'),
+    'track.kn5': '', 'cut.kn5': '',
+  });
+  const track = await readTrackFolder(files);
+  const scenes = new Map([['track.kn5', ground(objects(scene(), ['AC_PIT_1'])).mesh('1ROAD_kids', quad(-5), (g) => g.mesh('kid')).build()]]);
+  expect(() => validateTrack(track, scenes)).toThrow('cut.kn5 was not parsed');
+  const report = validateTrack(track, scenes, new Map([['cut.kn5', 'ended at byte 6']]));
+  expect(report.layouts).toEqual(['', 'b']);
+  expect(report.findings.map(({ ruleId, layouts }) => [ruleId, layouts])).toEqual([['R04', ['']], ['R15', ['', 'b']], ['R02', ['']]]);
+  expect(report.skipped.map(({ ruleIds, reason }) => [ruleIds.includes('R15'), ruleIds.includes('R04'), reason])).toEqual([
+    [true, false, 'cut.kn5 could not be read: ended at byte 6'],
+    [false, true, 'Layout b needs cut.kn5, which could not be read.'],
+  ]);
+});
+
+test('a roof over a spawn is named in the finding, so a viewer can show both', async () => {
+  const { findings } = await validate({ ...FILES, 'track.kn5': ground(objects(scene())).mesh('1WALL_roof', quad(5, 1)).write() });
+  const [roof] = findings.filter(({ ruleId }) => ruleId === 'R10');
+  expect(roof).toMatchObject({ nodePath: 'root/AC_PIT_0', related: { file: 'track.kn5', nodePath: 'root/1WALL_roof', nodeIndex: 12 } });
 });
 
 test('a single kn5 skips what needs the folder, and says so', () => {

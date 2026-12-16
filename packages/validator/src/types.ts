@@ -18,6 +18,8 @@ export type Finding = {
   nodePath?: string;
   /** Position of the node in `file`, counting from the root (0) in file order, parents before children. */
   nodeIndex?: number;
+  /** Another node the message is about, such as the roof over a spawn. */
+  related?: { file: string; nodePath: string; nodeIndex: number };
   /** Layouts it applies to; '' is the main one. Empty when it is not about a layout. */
   layouts: string[];
 };
@@ -33,7 +35,7 @@ export type Report = {
 };
 
 /** What a rule returns; the runner adds the rest of the finding. */
-export type Draft = { severity: Severity; message: string; explanation?: string; at?: SceneNode; file?: string; layouts?: string[] };
+export type Draft = { severity: Severity; message: string; explanation?: string; at?: SceneNode; related?: SceneNode; file?: string; layouts?: string[] };
 
 export type FileScene = { file: string; scene: Kn5Scene; nodes: SceneNode[]; audioNodes: ReadonlySet<string> };
 /** All kn5 files of a layout, in load order, as one scene. */

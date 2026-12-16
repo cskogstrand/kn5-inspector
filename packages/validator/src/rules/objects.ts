@@ -226,7 +226,7 @@ export const R10: Rule = {
       }
       const above = hit.y - translation(at.world)[1];
       return above <= ROOF_HEIGHT ? [] : [{
-        severity: 'warning', at,
+        severity: 'warning', at, related: hit.mesh,
         message: `\`${hit.mesh.node.name}\` is ${above.toFixed(1)} m above \`${name}\`.`,
         explanation: 'The game is reported to place each car on the first physical surface below a point 10 m above the spawn. Cars could start on top of these.',
       }];
