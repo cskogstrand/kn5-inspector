@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "bin": { "kn5-inspect": "./src/main.ts" },
-  "dependencies": { "@kn5-inspector/kn5-parser": "workspace:*" },
+  "dependencies": {
+    "@kn5-inspector/kn5-parser": "workspace:*",
+    "@kn5-inspector/track-folder": "workspace:*",
+    "@kn5-inspector/validator": "workspace:*"
+  },
   "devDependencies": { "@kn5-inspector/test-fixtures": "workspace:*" }
 }

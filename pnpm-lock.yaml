@@ -35,6 +35,12 @@ importers:
       '@kn5-inspector/kn5-parser':
         specifier: workspace:*
         version: link:../../packages/kn5-parser
+      '@kn5-inspector/track-folder':
+        specifier: workspace:*
+        version: link:../../packages/track-folder
+      '@kn5-inspector/validator':
+        specifier: workspace:*
+        version: link:../../packages/validator
     devDependencies:
       '@kn5-inspector/test-fixtures':
         specifier: workspace:*

@@ -37,13 +37,13 @@ test('dump prints tree and materials without vertex arrays', () => {
   }
 });
 
-test('a broken file gives one readable line and exit code 1', () => {
+test('a broken file gives one readable line and exit code 2', () => {
   const file = join(dir, 'broken.kn5');
   writeFileSync(file, scene().mesh('1ROAD_main').write().subarray(0, 120));
   const { status, stdout, stderr } = run('dump', file);
-  expect([status, stdout]).toEqual([1, '']);
+  expect([status, stdout]).toEqual([2, '']);
   expect(stderr).toMatch(/^\[kn5\]\[cli\] .*broken\.kn5: .* at byte \d+ while reading node root\/.*\n$/);
-  expect(run('dump', join(dir, 'missing.kn5'))).toMatchObject({ status: 1, stdout: '' });
+  expect(run('dump', join(dir, 'missing.kn5'))).toMatchObject({ status: 2, stdout: '' });
 });
 
 test('wrong usage gives exit code 2', () => {
