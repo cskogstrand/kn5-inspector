@@ -1,0 +1,8 @@
+{
+  "name": "@kn5-inspector/track-folder",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "devDependencies": { "@kn5-inspector/test-fixtures": "workspace:*" }
+}
