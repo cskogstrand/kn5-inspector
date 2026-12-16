@@ -42,7 +42,7 @@ test('finds the node and the one it names', () => {
 test('what is jumped to is shown, whatever hides it, and nothing else is', () => {
   const [, , holder, roof] = rows;
   if (!holder || !roof) throw new Error('missing');
-  const hiding: Filter = { physical: false, visual: true, ac: true, undrawn: false, physics: false, hidden: new Set([holder]), revealed: new Set() };
+  const hiding: Filter = { physical: false, visual: true, ac: true, undrawn: false, physics: false, hidden: new Set([holder]), surfaceOff: new Set([roof]), revealed: new Set() };
   expect(isShown(roof, hiding)).toBe(false);
   expect(isShown(roof, reveal(hiding, [roof]))).toBe(true);
   expect(isShown(holder, reveal(hiding, [roof]))).toBe(false);

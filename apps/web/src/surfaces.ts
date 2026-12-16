@@ -43,6 +43,24 @@ export function describeSurface(node: Kn5Node, surfaces: readonly Surface[]): st
   return `${keys.join()}${kind === 'pit' ? ' (pit lane)' : kind === 'custom' ? ' (custom)' : ''}`;
 }
 
+/** The meshes of these kinds. */
+export function rowsOfKinds(rows: readonly Row[], surfaces: readonly Surface[], kinds: ReadonlySet<SurfaceKind>): Set<Row> {
+  return new Set(kinds.size === 0 ? [] : rows.filter(({ node }) => isMesh(node) && kinds.has(surfaceKind(node, surfaces))));
+}
+
+/** The only kind that is not switched off. */
+export const onlyKind = (off: ReadonlySet<SurfaceKind>) => off.size === SURFACE_KINDS.length - 1 ? SURFACE_KINDS.find((kind) => !off.has(kind)) : undefined;
+
+/** Switches off every other kind, or all on again when that is how it was. */
+export const toggleOnly = (off: ReadonlySet<SurfaceKind>, kind: SurfaceKind) => new Set(onlyKind(off) === kind ? [] : SURFACE_KINDS.filter((other) => other !== kind));
+
+/** What is switched off, in words. Undefined when nothing is. */
+export function describeOff(off: ReadonlySet<SurfaceKind>): string | undefined {
+  if (off.size === 0) return undefined;
+  const only = onlyKind(off);
+  return only ? `Only ${SURFACE_STYLES[only].label} is shown` : `Hidden: ${SURFACE_KINDS.filter((kind) => off.has(kind)).map((kind) => SURFACE_STYLES[kind].label).join(', ')}`;
+}
+
 export type LegendLine = { kind: SurfaceKind; count: number; undrawn: number; keys: string[] };
 
 /** Every kind, also those with no mesh: that there are none is worth knowing. `keys` is for kinds that can stand for several. */

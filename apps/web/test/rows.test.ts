@@ -16,7 +16,7 @@ const named = (name: string, file = 'a.kn5') => {
   if (!row) throw new Error(name);
   return row;
 };
-const all: Filter = { physical: true, visual: true, ac: true, undrawn: true, physics: false, hidden: new Set(), revealed: new Set() };
+const all: Filter = { physical: true, visual: true, ac: true, undrawn: true, physics: false, hidden: new Set(), surfaceOff: new Set(), revealed: new Set() };
 
 test('rows follow file order, so index is the validator\'s nodeIndex', () => {
   expect(rows.slice(0, 5).map((row) => [row.index, row.depth, row.label])).toEqual([

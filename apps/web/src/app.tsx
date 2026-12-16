@@ -10,6 +10,7 @@ import { Legend } from './legend.tsx';
 import { Findings, type Validation } from './panel.tsx';
 import { buildRows, listRows, type Filter, type Row } from './rows.ts';
 import { textureSource } from './textures.ts';
+import { describeOff, rowsOfKinds, toggleOnly, type SurfaceKind } from './surfaces.ts';
 import { applyTheme, parseTheme, readTheme } from './theme.ts';
 import { Tree } from './tree.tsx';
 import { Viewer, type CameraMode, type Mode } from './viewer.ts';
@@ -25,7 +26,7 @@ const SHOW: ['physical' | 'visual' | 'ac' | 'undrawn', string, string][] = [
   ['undrawn', 'Invisible in game', 'Meshes that are inactive, not visible or not renderable'],
 ];
 const NO_SURFACES: readonly Surface[] = [];
-const ALL: Filter = { physical: true, visual: true, ac: true, undrawn: false, physics: false, hidden: new Set(), revealed: new Set() };
+const ALL: Filter = { physical: true, visual: true, ac: true, undrawn: false, physics: false, hidden: new Set(), surfaceOff: new Set(), revealed: new Set() };
 
 export function App() {
   const stage = useRef<HTMLDivElement>(null);
@@ -41,6 +42,8 @@ export function App() {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<ReadonlySet<Row>>(new Set());
   const [filter, setFilter] = useState(ALL);
+  /** Switched off in the legend, in every mode. */
+  const [kindsOff, setKindsOff] = useState<ReadonlySet<SurfaceKind>>(new Set());
   const [mode, setMode] = useState<Mode>('textured');
   const [camera, setCamera] = useState<CameraMode>('orbit');
   const [lod, setLod] = useState(false);
@@ -54,8 +57,9 @@ export function App() {
   /** The finding that was clicked last, and the nodes it is about. */
   const [jump, setJump] = useState<{ finding: Finding; rows: Row[] }>();
   const surfaces = opened?.track.layouts.find(({ id }) => id === layoutId)?.surfaces ?? NO_SURFACES;
+  const surfaceOff = useMemo(() => rowsOfKinds(rows, surfaces, kindsOff), [rows, surfaces, kindsOff]);
   // Physics works where the game draws nothing, and that mode is about physics.
-  const shownBy = useMemo(() => ({ ...filter, physics: mode === 'surface' }), [filter, mode]);
+  const shownBy = useMemo(() => ({ ...filter, surfaceOff, physics: mode === 'surface' }), [filter, surfaceOff, mode]);
 
   useEffect(() => {
     const created = new Viewer(stage.current as HTMLDivElement);
@@ -190,6 +194,11 @@ export function App() {
     viewer.current?.focus(row);
   };
   const toggleHidden = (row: Row) => { setFilter((before) => ({ ...before, hidden: toggled(before.hidden, row), revealed: new Set() })); };
+  const switchKinds = (kinds: ReadonlySet<SurfaceKind>) => {
+    setKindsOff(kinds);
+    setFilter((before) => ({ ...before, revealed: new Set() }));
+  };
+  const off = describeOff(kindsOff);
   const found = validation.state === 'done' ? validation.report.findings.length : undefined;
 
   const isEmpty = !opened && !progress;
@@ -252,7 +261,18 @@ export function App() {
             <p class="quiet">The files are read on this computer and not sent anywhere.</p>
           </div>
         )}
-        {mode === 'surface' && rows.length > 0 && !progress && <Legend rows={rows} surfaces={surfaces} isFolder={opened?.isFolder ?? false} />}
+        {rows.length > 0 && !progress && (
+          <div class="corner">
+            {/* In every mode, or nobody would know why something is missing. */}
+            <div role="status">
+              {off && <div class="off-note"><span>{off}</span><button type="button" onClick={() => { switchKinds(new Set()); }}>Show all</button></div>}
+            </div>
+            {mode === 'surface' && (
+              <Legend rows={rows} surfaces={surfaces} isFolder={opened?.isFolder ?? false} off={kindsOff}
+                onToggle={(kind) => { switchKinds(toggled(kindsOff, kind)); }} onOnly={(kind) => { switchKinds(toggleOnly(kindsOff, kind)); }} />
+            )}
+          </div>
+        )}
         {progress && <Loading progress={progress} />}
         {warnings.length > 0 && (
           <details class="problems" open={problems.some((problem) => !problem.startsWith('Missing'))}>
@@ -336,9 +356,9 @@ function Loading({ progress }: { progress: Progress | 'opening' }) {
 const megabytes = (bytes: number) => Math.ceil(bytes / 1e6).toLocaleString('en');
 const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error);
 
-function toggled(set: ReadonlySet<Row>, row: Row): ReadonlySet<Row> {
+function toggled<T>(set: ReadonlySet<T>, item: T): ReadonlySet<T> {
   const next = new Set(set);
-  if (!next.delete(row)) next.add(row);
+  if (!next.delete(item)) next.add(item);
   return next;
 }
 

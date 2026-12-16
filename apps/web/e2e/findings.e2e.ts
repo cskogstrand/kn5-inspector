@@ -67,6 +67,29 @@ test('shows and exports what the command line finds, and jumps to another layout
   await expect(roof).not.toHaveClass('off');
   await expect(page.locator('.legend')).toContainText('Pit lane: PITLANE');
   await page.screenshot({ path: info.outputPath('surfaces.png') });
+
+  // One surface alone, in every mode, until it is reset.
+  const note = page.locator('.off-note');
+  // Closed at first on a phone.
+  const openLegend = async () => { if (await page.getByRole('button', { name: 'Only ROAD' }).isHidden()) await page.locator('.legend summary').click(); };
+  await openLegend();
+  await page.getByRole('button', { name: 'Only ROAD' }).click();
+  await expect(note).toContainText('Only ROAD is shown');
+  await expect(roof).toHaveClass('off');
+  await page.getByRole('button', { name: 'Textured', exact: true }).click();
+  await expect(note).toBeVisible();
+  // A finding shows its object all the same.
+  await page.getByRole('button', { name: /^Findings/ }).click();
+  await page.getByRole('button', { name: /1WALL_roof is .* above AC_PIT_0/ }).click();
+  await page.getByRole('button', { name: 'Tree', exact: true }).click();
+  await expect(roof).not.toHaveClass('off');
+  await note.getByRole('button', { name: 'Show all' }).click();
+  await expect(note).toHaveCount(0);
+  await page.getByRole('button', { name: 'Surfaces', exact: true }).click();
+  await openLegend();
+  await page.getByRole('checkbox', { name: /^WALL/ }).press('Space');
+  await expect(note).toContainText('Hidden: WALL');
+  await expect(roof).toHaveClass('off');
   expect(errors).toEqual([]);
 });
 
