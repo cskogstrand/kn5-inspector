@@ -20,7 +20,8 @@ async function corner(page: Page): Promise<number[]> {
   }, `data:image/png;base64,${shot.toString('base64')}`);
 }
 async function chooseTheme(page: Page, theme: string) {
-  const menu = page.getByRole('button', { name: 'View', exact: true });
+  // Not on the empty start, where the theme is all there is.
+  const menu = page.getByRole('button', { name: /^(View|More)$/ });
   const isMenu = await menu.isVisible();
   if (isMenu) await menu.click();
   await page.getByLabel('Theme').selectOption(theme);
@@ -78,6 +79,21 @@ test('the focus ring shows on a checked box, which has the same colour inside', 
   await expect(box).toBeChecked();
   await expect(box).toHaveCSS('outline-style', 'solid');
   await expect(box).toHaveCSS('outline-offset', '2px');
+});
+
+test('the toolbar is one row at 1440, and More has the rest', async ({ page, isMobile }) => {
+  test.skip(isMobile);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await page.locator('.welcome input[accept=".kn5"]').setInputFiles(SAMPLE);
+  await expect(page.locator('.stage')).toHaveAttribute('data-state', 'ready');
+  expect((await page.locator('.bar').boundingBox())?.height).toBeLessThanOrEqual(45);
+  await expect(page.getByLabel('Theme')).toBeHidden();
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await expect(page.getByLabel('Theme')).toBeVisible();
+  // It closes when another track is opened from it.
+  await page.locator('#more input[accept=".kn5"]').setInputFiles(SAMPLE);
+  await expect(page.getByLabel('Theme')).toBeHidden();
 });
 
 test('phone: every control fits and is large enough to touch', async ({ page, isMobile }) => {

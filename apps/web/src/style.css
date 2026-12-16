@@ -76,12 +76,14 @@ header, .bar {
 header { grid-area: header; border-right: 1px solid var(--line); }
 .title { margin: 0; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 600; }
 .bar { grid-area: toolbar; flex-wrap: wrap; gap: 6px 14px; white-space: nowrap; }
-.view { display: contents; }
+.view, .more { display: contents; }
+.more[popover]:not(:popover-open) { display: none; }
+.more:popover-open { position: fixed; inset: 46px 10px auto auto; display: grid; gap: 10px; padding: 12px; border: 1px solid var(--edge); border-radius: 4px; background: var(--paper); color: var(--ink); }
 .theme { display: flex; align-items: center; gap: 6px; }
 main { grid-area: main; position: relative; overflow: hidden; }
 .empty { grid: "header toolbar" auto "main main" minmax(0, 1fr) / auto minmax(0, 1fr); }
 .empty header { border-right: 0; }
-.empty aside, .empty .panel-toggle, .empty .bar > :not(.view), .empty .view > :not(.theme) { display: none; }
+.empty aside, .empty .panel-toggle, .empty .bar > :not(.view), .empty .view > :not(.more), .empty .more > :not(.theme) { display: none; }
 .empty .theme { margin-left: auto; }
 /* Otherwise the keyboard stops at a 3D view nobody can see. */
 .empty .stage { visibility: hidden; }

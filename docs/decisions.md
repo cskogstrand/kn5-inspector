@@ -264,6 +264,8 @@ single peaks from different runs should not be compared.
   around it, and the target started in the middle of the track. The target is now put as far away as that surface before each zoom and pan, and the
   turning is our own (`orbit.ts`). Over the sky the last distance is used. The gaps between leaves count as the tree.
 - **The grouping is shared with the agent report** (`problems.ts`). The output of the command line is the same as before, byte for byte apart from the time.
+- **Theme, LOD and the buttons to open a track are behind More**, so the toolbar is one row at 1440. They are seldom used: Reload and a drop do the same job as the buttons.
+- **A step asked for while a layout is on its way in counts.** The last finding asked for is the one shown.
 - **Low and wide windows get the panel at the side**: at 720 x 450, which is 1440 x 900 at 200% zoom, the findings are 323 px high and were 73.
 
 **Measured** 16 December 2026 on the local track: `gatebil` turns at 60 fps with a mesh selected, textured and surfaces, both themes. Selecting the mesh

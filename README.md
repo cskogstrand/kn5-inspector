@@ -44,6 +44,7 @@ bottom, or in the middle when there is nothing to show.
   note says everything that is hidden, and Show all brings it back. A finding you click is shown all the same.
 - **Theme** is light, dark or the system's, and is remembered. It covers the 3D view too, but not the textures.
 - On a narrow or low screen, and at 200% zoom, the facts about the selection are one line, and **View** has the camera, what to show, the theme and the buttons to open another track.
+  On a wider screen, **More** has the theme, those buttons and LOD.
 - Only diffuse textures are shown, with simple light. Detail textures and AC shaders are not, so blended ground looks blurred
   up close. A texture that cannot be shown is grey and listed as a problem.
 

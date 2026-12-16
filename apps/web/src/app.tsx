@@ -373,18 +373,23 @@ export function App() {
                 <input type="checkbox" checked={filter[key]} onChange={() => { setFilter({ ...filter, [key]: !filter[key] }); }} />{label}
               </label>
             ))}
-            <label title="On: meshes appear at the distances stored in the file. Off: everything, in full detail, at any distance">
-              <input type="checkbox" checked={lod} onChange={() => { setLod(!lod); }} />LOD as in game
-            </label>
           </div>
-          <label class="theme">Theme
-            <select value={theme} onChange={(event) => { setTheme(parseTheme(event.currentTarget.value)); }}>
-              <option value="system">System</option>
-              <option value="light">Light</option>
-              <option value="dark">Dark</option>
-            </select>
-          </label>
-          {!isEmpty && <Pickers onPick={openLatest} onError={setProblems} folder="Open folder" files="Open files" />}
+          {!isCompact && !isEmpty && <button type="button" popovertarget="more">More</button>}
+          <div class="more" id="more" popover={isCompact || isEmpty ? undefined : 'auto'}>
+            <div class="checks">
+              <label title="On: meshes appear at the distances stored in the file. Off: everything, in full detail, at any distance">
+                <input type="checkbox" checked={lod} onChange={() => { setLod(!lod); }} />LOD as in game
+              </label>
+            </div>
+            <label class="theme">Theme
+              <select value={theme} onChange={(event) => { setTheme(parseTheme(event.currentTarget.value)); }}>
+                <option value="system">System</option>
+                <option value="light">Light</option>
+                <option value="dark">Dark</option>
+              </select>
+            </label>
+            {!isEmpty && <Pickers onPick={openLatest} onError={setProblems} folder="Open folder" files="Open files" />}
+          </div>
         </div>
       </div>
 
