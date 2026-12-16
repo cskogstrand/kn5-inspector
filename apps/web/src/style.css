@@ -196,6 +196,14 @@ input[type="search"] { margin: 8px 10px; padding: 6px 9px; }
 .agent { margin: 12px 0; padding: 10px 0 2px; border-top: 1px solid var(--line); }
 .agent h3 { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
 .agent [role="status"]:empty { display: none; }
+.since { margin: 8px 10px 0; font-weight: 600; }
+.since:empty { display: none; }
+.new { display: inline-block; margin-left: 6px; padding: 0 5px; border-radius: 3px; background: var(--pick); color: var(--on-pick); font-weight: 600; font-size: 12px; }
+.rule li > .new { margin: 4px 0 0 8px; }
+.gone { border-top: 1px solid var(--line); padding: 7px 0; }
+.gone ul { margin: 6px 0 0; padding: 0; list-style: none; }
+.gone li { padding: 3px 8px; }
+.gone code { font: 600 14px/1 var(--narrow); }
 .skipped { margin-bottom: 8px; padding: 6px 10px; background: var(--warn-soft); color: var(--warn); border-radius: 4px; }
 .findings summary { cursor: pointer; }
 .skipped ul { margin: 6px 0 0; padding-left: 18px; }

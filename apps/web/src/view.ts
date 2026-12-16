@@ -1,3 +1,4 @@
+import type { Finding } from '@kn5-inspector/validator';
 import type { TrackInput } from './input.ts';
 import type { Row } from './rows.ts';
 
@@ -13,6 +14,8 @@ export type KeptView = {
   hidden: NodeRef[];
   open: NodeRef[];
   revealed: NodeRef[];
+  /** The one that was clicked last. */
+  finding: Finding | undefined;
   /** The kn5 files that could be read. If one of them no longer can, the export is probably not done. */
   readable: ReadonlySet<string>;
   /** The state on disk of the files that stopped the last reload. */

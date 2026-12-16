@@ -3,6 +3,7 @@ import type { Surface, TrackFolder } from '@kn5-inspector/track-folder';
 import { layoutName, type Finding } from '@kn5-inspector/validator';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { DamagedFile, TrackSession, type Progress } from './client.ts';
+import { compare, describeChange, isAsComplete, stampsOf, type Check, type Comparison } from './compare.ts';
 import { Details } from './details.tsx';
 import { coverage, layoutFor, reveal, rowsFor, tabLabel } from './findings.ts';
 import { fromDrop, fromHandles, fromPicker, readError, type TrackInput } from './input.ts';
@@ -60,7 +61,12 @@ export function App() {
   const [tab, setTab] = useState<'tree' | 'findings'>('tree');
   const [validation, setValidation] = useState<Validation>({ state: 'waiting' });
   /** The finding that was clicked last, and the nodes it is about. */
-  const [jump, setJump] = useState<{ finding: Finding; rows: Row[] }>();
+  const [jump, setJump] = useState<{ finding: Finding; rows: Row[]; stay?: boolean }>();
+  const [comparison, setComparison] = useState<Comparison>();
+  /** What the next check of the same track is compared with. */
+  const lastCheck = useRef<Check>(undefined);
+  /** The finding from before a reload, until the new one is known or something else is selected. */
+  const resumed = useRef<Finding>(undefined);
   const surfaces = opened?.track.layouts.find(({ id }) => id === layoutId)?.surfaces ?? NO_SURFACES;
   const surfaceOff = useMemo(() => rowsOfKinds(rows, surfaces, kindsOff), [rows, surfaces, kindsOff]);
   // Physics works where the game draws nothing, and that mode is about physics.
@@ -91,7 +97,7 @@ export function App() {
   useEffect(() => { viewer.current?.setLod(lod); }, [lod]);
   useEffect(() => { viewer.current?.select(selected, jump?.rows.slice(1)); }, [rows, selected, jump]);
   // After `show`, which looks at the whole layout.
-  useEffect(() => { if (jump) viewer.current?.focus(...jump.rows); }, [jump]);
+  useEffect(() => { if (jump && !jump.stay) viewer.current?.focus(...jump.rows); }, [jump]);
 
   /** The view to put back when the same track is opened again. Text only, so the old track can be freed. */
   const kept = useRef<KeptView>(undefined);
@@ -103,7 +109,7 @@ export function App() {
     kept.current = {
       layoutId, hasCamera: rows.length > 0,
       selected: remember(rows, new Set(selected ? [selected] : [])), hidden: remember(rows, filter.hidden),
-      open: remember(rows, open), revealed: remember(rows, filter.revealed),
+      open: remember(rows, open), revealed: remember(rows, filter.revealed), finding: jump?.finding ?? resumed.current,
       readable: new Set(opened?.scenes.keys()), failed: new Map(),
     };
   }
@@ -116,6 +122,7 @@ export function App() {
     if (source && isSameTrack(source, input)) keepView();
     else {
       kept.current = undefined;
+      lastCheck.current = undefined;
       setKindsOff(new Set());
     }
     const view = kept.current;
@@ -132,6 +139,7 @@ export function App() {
     setProblems([]);
     setTextureProblems([]);
     setValidation({ state: 'waiting' });
+    setComparison(undefined);
     setProgress('opening');
     const current = startSession(input, session, awaited, setProgress, setValidation);
     try {
@@ -147,6 +155,7 @@ export function App() {
       if (session.current !== current) return;
       // It is on screen again. Until then another try can use it.
       kept.current = undefined;
+      resumed.current = view?.finding;
       if (view && !isKept) setProblems((before) => [`Layout ${layoutName(view.layoutId)} is no longer in this track.`, ...before]);
     } catch (error) {
       if (session.current !== current) return;
@@ -158,9 +167,21 @@ export function App() {
     const checked = checkedFiles(await current.track, current.files);
     const result = await current.validate().then(
       (report): Validation => ({ state: 'done', report, checked: { time: new Date(), files: checked } }), (error: unknown): Validation => ({ state: 'failed', message: messageOf(error) }));
-    if (session.current === current) setValidation(result);
+    if (session.current !== current) return;
+    setValidation(result);
+    if (result.state !== 'done') return;
+    const check = { ...result, stamps: stampsOf(current.files) };
+    const change = lastCheck.current && compare(lastCheck.current, check);
+    if (isAsComplete(lastCheck.current, check)) lastCheck.current = check;
+    setComparison(change);
+    const finding = resumed.current && change?.again.get(resumed.current);
+    resumed.current = undefined;
+    if (finding) setJump({ finding, rows: rowsFor(finding, shownRows.current), stay: true });
   }
 
+  /** For what waits: the layout can change meanwhile. */
+  const shownRows = useRef<Row[]>([]);
+  shownRows.current = rows;
   const wantedLayout = useRef('');
   /** The file the layout on its way in is waiting for. Others are read for validation, out of sight. */
   const awaited = useRef<string>(undefined);
@@ -243,6 +264,7 @@ export function App() {
   function select(row: Row | undefined): void {
     setSelected(row);
     setJump(undefined);
+    resumed.current = undefined;
     setFilter((before) => before.revealed.size > 0 ? reveal(before, []) : before);
   }
 
@@ -380,6 +402,7 @@ export function App() {
               : validation.state === 'failed' ? 'Findings: not checked' : validation.state === 'running' ? 'Findings, checking' : 'Findings'}
           </button>
         </div>
+        <p class="since" role="status">{comparison && describeChange(comparison)}</p>
         {tab === 'tree' && (
           <>
             <input type="search" placeholder="Search by name" aria-label="Search nodes by name" value={query}
@@ -388,7 +411,7 @@ export function App() {
               onSelect={choose} onToggle={(row) => { setOpen(toggled(open, row)); }} onToggleHidden={toggleHidden} />
           </>
         )}
-        <Findings validation={validation} current={jump?.finding} onJump={(finding) => { void jumpTo(finding); }} hidden={tab !== 'findings'} />
+        <Findings key={source?.name} validation={validation} comparison={comparison} current={jump?.finding} isKept={jump?.stay ?? false} onJump={(finding) => { void jumpTo(finding); }} hidden={tab !== 'findings'} />
         {selected && <Details row={selected} surfaces={surfaces} />}
       </aside>
     </div>

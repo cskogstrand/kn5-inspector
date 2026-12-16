@@ -70,7 +70,8 @@ test('a dropped folder is read again after an export, with the view kept', async
   await expect(item(page, 'ADDED')).toBeVisible();
   // The check ran on the new files: the roof is gone.
   await page.getByRole('button', { name: /^Findings \(/ }).click();
-  await expect(page.locator('.findings')).not.toContainText('1WALL_roof');
+  await expect(page.locator('.since')).toContainText('1 fixed, 0 new');
+  await expect(page.locator('.rule', { hasText: '1WALL_roof' })).toHaveCount(0);
   await page.screenshot({ path: info.outputPath('reloaded.png') });
 });
 
@@ -164,4 +165,52 @@ test('a folder from the picker of the browser can be read again', async ({ page 
   await write(exported());
   await reload(page);
   await expectKept(page, camera);
+});
+
+test('after a reload it says what is fixed, new and unchanged, and the list is as it was', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1280, height: 620 });
+  await page.goto('/');
+  const several = (...names: string[]) => names.reduce((to, name) => to.mesh(name, quad(0.02, 60)), ground(scene())).write();
+  const folder = writeFolder(info, 'Two', { ...twoLayouts(), 'road.kn5': several('1FOO_a', '1FOO_b', '1FOO_c', '1FOO_c') });
+  await drop(page, folder);
+  await ready(page);
+  const tab = page.getByRole('button', { name: /^Findings \(/ });
+  await tab.click();
+  const since = page.locator('.since');
+  await expect(since).toBeEmpty();
+  const list = page.locator('.findings');
+  const closed = page.locator('.rule', { hasText: 'R21' });
+  await closed.locator('summary').first().click();
+  await page.getByRole('button', { name: /1FOO_b/ }).click();
+  await expect(page.locator('[aria-current=true]')).toContainText('1FOO_b');
+  // The jump scrolls too, after the next paint.
+  await page.waitForTimeout(300);
+  await list.evaluate((element) => { element.scrollTop = 60; });
+  await page.waitForTimeout(100);
+
+  await reload(page);
+  await expect(since).toHaveText(/^The files have not changed since \d\d:\d\d\.$/);
+  await expect(page.locator('[aria-current=true]')).toContainText('1FOO_b');
+  expect(await list.evaluate((element) => element.scrollTop)).toBe(60);
+  await expect(closed).not.toHaveAttribute('open');
+
+  // One is fixed, one is renamed, one of two with the same name is gone, and a file in front changes every number.
+  writeFolder(info, 'Two', { 'road.kn5': several('NEW_FIRST', '1FOO_b', '1FOO_c', '1BAR') });
+  await reload(page);
+  await expect(since).toHaveText(/^Since \d\d:\d\d: 2 fixed, 1 new, \d+ unchanged\.$/);
+  await expect(page.locator('[aria-current=true]')).toContainText('1FOO_b');
+  await expect(page.locator('.rule li', { has: page.locator('.new') })).toHaveText(/1BAR/);
+  await page.locator('.gone summary').click();
+  await expect(page.locator('.gone li')).toHaveText([/1FOO_a/, /1FOO_c/]);
+  await page.screenshot({ path: info.outputPath('changed.png') });
+
+  // Half a file is neither fixed nor new, and the last whole check is what the next one is compared with.
+  writeFileSync(join(folder, 'roof.kn5'), 'sc6969');
+  await reload(page);
+  await expect(page.locator('.stage')).toHaveAttribute('data-state', 'ready');
+  await expect(since).toContainText('0 fixed, 0 new');
+  await expect(since).toContainText('could not be checked again.');
+  writeFileSync(join(folder, 'roof.kn5'), twoLayouts()['roof.kn5']);
+  await reload(page);
+  await expect(since).toContainText(/0 fixed, 0 new, \d+ unchanged\.$/);
 });

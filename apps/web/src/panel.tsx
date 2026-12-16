@@ -1,5 +1,6 @@
 import { countBySeverity, formatAgent, formatJson, formatMarkdown, type Checked, type Finding, type Report, type Severity } from '@kn5-inspector/validator';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import type { Comparison } from './compare.ts';
 import { coverage, groupFindings, type RuleGroup } from './findings.ts';
 
 /** What validation is doing. `path` is the file it reads, or absent while the rules run. */
@@ -9,16 +10,21 @@ const NAMES: Record<Severity, [string, string]> = { error: ['Error', 'Errors'], 
 /** A rule with more findings than this starts closed. */
 const MANY = 5;
 
-export function Findings({ validation, current, onJump, hidden }: {
-  validation: Validation; current: Finding | undefined; onJump: (finding: Finding) => void; hidden: boolean;
+/** Stays in the page during a reload, so what was open and how far it was scrolled can be put back. */
+export function Findings({ validation, comparison, current, isKept, onJump, hidden }: {
+  validation: Validation; comparison: Comparison | undefined; current: Finding | undefined; /** From before a reload, so the list stays where it was. */ isKept: boolean; onJump: (finding: Finding) => void; hidden: boolean;
 }) {
   const report = validation.state === 'done' ? validation.report : undefined;
   const groups = useMemo(() => report ? groupFindings(report) : [], [report]);
   const box = useRef<HTMLElement>(null);
   // The facts about the node take the lower part of the panel, and would cover what was clicked.
-  useEffect(() => { box.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' }); }, [current]);
+  useEffect(() => { if (!isKept) box.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' }); }, [current]);
+  /** What was opened or closed by hand. */
+  const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const scrolled = useRef(0);
+  useLayoutEffect(() => { if (report && !hidden && box.current) box.current.scrollTop = scrolled.current; }, [report, hidden]);
   return (
-    <section ref={box} class="findings" aria-label="Findings" hidden={hidden}>
+    <section ref={box} class="findings" aria-label="Findings" hidden={hidden} onScroll={(event) => { if (report) scrolled.current = event.currentTarget.scrollTop; }}>
       <div role="status">
         {validation.state === 'waiting' && <p>The track is checked as soon as it is shown.</p>}
         {validation.state === 'running' && <p>{validation.path === undefined ? 'Running the rules' : `Reading ${validation.path} to check every layout`}</p>}
@@ -40,10 +46,15 @@ export function Findings({ validation, current, onJump, hidden }: {
           <ul>{report.skipped.map(({ ruleIds, reason }) => <li key={reason}><Message text={reason} /> <span>{ruleIds.join(', ')}</span></li>)}</ul>
         </details>
       )}
+      {comparison && comparison.fixed.length > 0 && <Gone title="Fixed" findings={comparison.fixed} />}
+      {comparison && comparison.unknown.length > 0 && <Gone title="Not checked again" findings={comparison.unknown} />}
       {groups.map(({ severity, count, rules }) => (
         <section key={severity} class={severity}>
           <h2>{NAMES[severity][count === 1 ? 0 : 1]} <span>{count}</span></h2>
-          {rules.map((rule) => <Rule key={rule.ruleId} rule={rule} current={current} onJump={onJump} />)}
+          {rules.map((rule) => (
+            <Rule key={rule.ruleId} rule={rule} current={current} fresh={comparison?.fresh ?? NONE} onJump={onJump}
+              open={toggled.get(`${severity} ${rule.ruleId}`) ?? rule.count <= MANY} onToggle={(open) => { setToggled((before) => new Map(before).set(`${severity} ${rule.ruleId}`, open)); }} />
+          ))}
         </section>
       ))}
     </section>
@@ -89,10 +100,25 @@ function summarize({ findings, layouts }: Report, covered: ReturnType<typeof cov
   return `${error} ${error === 1 ? 'error' : 'errors'}, ${warning} ${warning === 1 ? 'warning' : 'warnings'} and ${info} info${scope}${covered === 'part' ? '. The check is incomplete.' : ''}`;
 }
 
-function Rule({ rule: { ruleId, title, source, count, blocks }, current, onJump }: { rule: RuleGroup; current: Finding | undefined; onJump: (finding: Finding) => void }) {
+/** Findings from the last check that are not in this one. Their objects may be gone, so there is nothing to jump to. */
+function Gone({ title, findings }: { title: string; findings: readonly Finding[] }) {
   return (
-    <details class="rule" open={count <= MANY}>
-      <summary><b>{ruleId}</b> <Message text={title} /> <span class="count">{count}</span></summary>
+    <details class="gone">
+      <summary>{title} <span class="count">{findings.length}</span></summary>
+      <ul>{findings.map((finding, i) => <li key={i}><b>{finding.ruleId}</b> <Message text={finding.message} /></li>)}</ul>
+    </details>
+  );
+}
+
+const NONE: ReadonlySet<Finding> = new Set();
+
+function Rule({ rule: { ruleId, title, source, count, blocks }, current, fresh, onJump, open, onToggle }: {
+  rule: RuleGroup; current: Finding | undefined; fresh: ReadonlySet<Finding>; onJump: (finding: Finding) => void; open: boolean; onToggle: (open: boolean) => void;
+}) {
+  const added = blocks.flatMap(({ findings }) => findings).filter((finding) => fresh.has(finding)).length;
+  return (
+    <details class="rule" open={open} onToggle={(event) => { if (event.currentTarget.open !== open) onToggle(event.currentTarget.open); }}>
+      <summary><b>{ruleId}</b> <Message text={title} /> <span class="count">{count}</span>{added > 0 && <span class="new">{added} new</span>}</summary>
       {blocks.map(({ explanation, where, findings }) => (
         <div key={`${explanation ?? ''}\n${where}`}>
           {explanation !== undefined && <p><Message text={explanation} /></p>}
@@ -100,6 +126,7 @@ function Rule({ rule: { ruleId, title, source, count, blocks }, current, onJump 
           <ul>
             {findings.map((finding, i) => (
               <li key={i}>
+                {fresh.has(finding) && <span class="new">New</span>}
                 {finding.nodeIndex === undefined
                   ? <Message text={finding.message} />
                   : <button type="button" aria-current={finding === current} title="Show it in the tree and the 3D view" onClick={() => { onJump(finding); }}><Message text={finding.message} /></button>}
