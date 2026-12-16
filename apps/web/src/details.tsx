@@ -1,0 +1,33 @@
+import type { Row } from './rows.ts';
+import { describe } from './tree.tsx';
+
+/** Everything the file says about one node. */
+export function Details({ row }: { row: Row }) {
+  const { node, material } = row;
+  const flags = Object.entries({ active: node.active, ...(node.kind !== 'base' && node.flags), ...(node.kind === 'mesh' && { renderable: node.renderable }) });
+  const facts: [string, string][] = [['Type', `${describe(row)} (${node.kind})`]];
+  if (node.kind === 'base') {
+    facts.push(['Children', count(node.children.length)]);
+    facts.push(['Position', [12, 13, 14].map((i) => (row.world[i] ?? 0).toFixed(2)).join(', ')]);
+  } else {
+    facts.push(
+      ['Size', `${count(node.positions.length / 3)} vertices, ${count(node.indices.length / 3)} triangles`],
+      ['Material', material ? `${material.name} (${material.shader})` : `number ${node.materialId}, not in the file`],
+      ['Layer', String(node.layer)],
+      ['LOD', node.lodOut > 0 ? `${metres(node.lodIn)} to ${metres(node.lodOut)} m` : node.lodIn > 0 ? `from ${metres(node.lodIn)} m` : 'any distance'],
+    );
+  }
+  return (
+    <section class="details" aria-label="Selected node">
+      <h2>{row.label}</h2>
+      <dl>
+        {facts.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
+        <div><dt>Flags</dt><dd>{flags.map(([name, on]) => <span key={name} class={on ? 'flag' : 'flag off'}>{on ? name : `not ${name}`}</span>)}</dd></div>
+        <div><dt>File</dt><dd>{row.file}, node {row.index}</dd></div>
+      </dl>
+    </section>
+  );
+}
+
+const count = (value: number) => value.toLocaleString('en');
+const metres = (value: number) => String(Math.round(value * 10) / 10);

@@ -1,0 +1,471 @@
+import {
+  AmbientLight, Box3, Box3Helper, BufferAttribute, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DirectionalLight, Euler, Group,
+  HemisphereLight, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, PerspectiveCamera, Raycaster, Scene, Sphere, Vector2,
+  Vector3, WebGLRenderer, type Material, type Object3D, type Texture,
+} from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { Line2 } from 'three/addons/lines/Line2.js';
+import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { Kn5Material, Kn5Node } from '@kn5-inspector/kn5-parser';
+import { findGates, findSpawns, type SpawnKind } from './markers.ts';
+import { isMesh, isShown, type Filter, type Row } from './rows.ts';
+
+export type Mode = 'textured' | 'wireframe' | 'material';
+export type CameraMode = 'orbit' | 'fly';
+
+/** Finds the diffuse texture of a material. Undefined when it has none, or it cannot be shown. */
+export type TextureSource = (material: Kn5Material, file: string) => Promise<Texture | undefined>;
+
+type MeshNode = Exclude<Kn5Node, { kind: 'base' }>;
+type Drawn = {
+  row: Row;
+  mesh: Mesh<BufferGeometry, Material>;
+  shown: boolean;
+  /** From the file, as the game measures it. Absent when the mesh is drawn at any distance. */
+  lod?: { center: Vector3; near: number; far: number };
+};
+type Marker = {
+  rows: Row[];
+  object: Object3D;
+  at: Vector3;
+  label: HTMLElement;
+  /** Spawns keep a minimum size on the screen. */
+  scales: boolean;
+};
+
+const SKY = new Color('#c3ced3');
+const NO_TEXTURE = new Color('#a3a7a4');
+const NO_MATERIAL = new MeshLambertMaterial({ color: '#d14fd1' });
+const SELECTED = '#0a6cff';
+const SPAWN_COLORS: Record<SpawnKind, string> = { start: '#f08a00', pit: '#1769d2', hotlap: '#c2187f' };
+const GATE_COLOR = '#d81e2c';
+const WALK = { KeyW: [0, 0, -1], KeyS: [0, 0, 1], KeyA: [-1, 0, 0], KeyD: [1, 0, 0], KeyE: [0, 1, 0], KeyQ: [0, -1, 0] } as const;
+
+export class Viewer {
+  onSelect: (row: Row | undefined) => void = () => undefined;
+  /** The browser dropped everything on the GPU. Textures are not kept in memory, so the track must be opened again. */
+  onLost: () => void = () => undefined;
+  loadTexture: TextureSource = () => Promise.resolve(undefined);
+
+  private readonly renderer = new WebGLRenderer({ antialias: true });
+  readonly hasS3tc = this.renderer.extensions.has('WEBGL_compressed_texture_s3tc');
+  private readonly scene = new Scene();
+  private readonly camera = new PerspectiveCamera(55, 1, 0.1, 20000);
+  private readonly controls: OrbitControls;
+  private readonly meshes = new Group();
+  private readonly markers = new Group();
+  private readonly selection = new Group();
+  private readonly labels = document.createElement('div');
+  private readonly geometries = new Map<Kn5Node, BufferGeometry>();
+  private readonly materials = new Map<Kn5Material, { color: Color; modes: Partial<Record<Mode, Material>> }>();
+  private readonly untextured = new Map<Material, { source: Kn5Material; file: string }>();
+  private readonly pressed = new Set<string>();
+  private drawn: Drawn[] = [];
+  private marks: Marker[] = [];
+  private selected: Row | undefined;
+  private mode: Mode = 'textured';
+  private useLod = false;
+  private dirty = true;
+  private lastFrame = 0;
+  private fast = false;
+  private readonly container: HTMLElement;
+
+  constructor(container: HTMLElement) {
+    this.container = container;
+    const canvas = this.renderer.domElement;
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    canvas.tabIndex = 0;
+    canvas.setAttribute('aria-label', '3D view of the track. Drag to turn, W A S D to move.');
+    this.labels.className = 'labels';
+    this.labels.ariaHidden = 'true';
+    container.append(canvas, this.labels);
+
+    this.scene.background = SKY;
+    const sun = new DirectionalLight('#fff6e6', 1.7);
+    sun.position.set(0.5, 1, 0.3);
+    this.scene.add(new AmbientLight('#ffffff', 0.8), new HemisphereLight('#e6f0f5', '#8c877c', 0.8), sun);
+    this.scene.add(this.meshes, this.markers, this.selection);
+    // Meshes never move, so their world matrices are set once.
+    this.meshes.matrixWorldAutoUpdate = false;
+
+    this.controls = new OrbitControls(this.camera, canvas);
+    this.controls.zoomToCursor = true;
+    this.controls.addEventListener('change', () => { this.invalidate(); });
+    this.camera.position.set(10, 8, 10);
+    this.controls.update();
+
+    new ResizeObserver(() => { this.resize(); }).observe(container);
+    this.listen(canvas);
+    this.renderer.setAnimationLoop((time) => { this.frame(time); });
+  }
+
+  /** Shows a layout. Geometry and textures of nodes seen before are reused. */
+  show(rows: readonly Row[]): void {
+    this.meshes.clear();
+    this.clearMarkers();
+    this.drawn = rows.filter((row) => isMesh(row.node)).map((row) => this.createMesh(row));
+    for (const { mesh } of this.drawn) this.meshes.add(mesh);
+    this.createMarkers(rows);
+    this.setMode(this.mode);
+    this.frameAll();
+  }
+
+  /** Frees everything on the GPU that belongs to the open track. */
+  clear(): void {
+    this.meshes.clear();
+    this.clearMarkers();
+    this.drawn = [];
+    this.select(undefined);
+    for (const geometry of this.geometries.values()) geometry.dispose();
+    for (const { modes } of this.materials.values()) {
+      for (const material of Object.values(modes)) {
+        if (material instanceof MeshLambertMaterial) material.map?.dispose();
+        material.dispose();
+      }
+    }
+    this.geometries.clear();
+    this.materials.clear();
+    this.untextured.clear();
+    this.invalidate();
+  }
+
+  setFilter(filter: Filter): void {
+    for (const item of this.drawn) item.shown = isShown(item.row, filter);
+    // Inactive AC objects count in the validator and are normal in real tracks, so they keep their markers.
+    const markers = { ...filter, undrawn: true };
+    for (const { rows, object } of this.marks) object.visible = rows.every((row) => isShown(row, markers));
+    this.invalidate();
+  }
+
+  setMode(mode: Mode): void {
+    this.mode = mode;
+    for (const { row, mesh } of this.drawn) mesh.material = this.materialFor(row);
+    this.invalidate();
+  }
+
+  setCamera(mode: CameraMode): void {
+    this.controls.enabled = mode === 'orbit';
+    // Flying starts from a near point, so the clipping planes and speed fit what is close.
+    this.keepTarget(mode === 'fly' ? 20 : Math.max(this.distance(), 20));
+    this.invalidate();
+  }
+
+  /** On: meshes appear at the distances stored in the file, as in the game. Off: the most detailed version, always. */
+  setLod(on: boolean): void {
+    this.useLod = on;
+    this.invalidate();
+  }
+
+  select(row: Row | undefined): void {
+    this.selected = row;
+    for (const child of this.selection.children) if (child instanceof Box3Helper) child.dispose();
+    this.selection.clear();
+    if (row) {
+      const mesh = this.drawn.find((item) => item.row === row)?.mesh;
+      if (mesh) {
+        const overlay = new Mesh(mesh.geometry, OVERLAY);
+        overlay.matrixAutoUpdate = false;
+        overlay.matrix.copy(mesh.matrixWorld);
+        this.selection.add(overlay);
+      }
+      const bounds = this.boundsOf(row);
+      if (!bounds.isEmpty()) this.selection.add(new Box3Helper(bounds, new Color(SELECTED)));
+    }
+    for (const mark of this.marks) mark.label.classList.toggle('selected', row !== undefined && mark.rows.includes(row));
+    this.invalidate();
+  }
+
+  focus(row: Row): void {
+    const bounds = this.boundsOf(row);
+    if (bounds.isEmpty()) bounds.expandByPoint(new Vector3(...positionOf(row)));
+    this.lookAt(bounds, 14);
+  }
+
+  /** Draws on the next frame. Nothing is drawn while nothing changes. */
+  private invalidate(): void {
+    this.dirty = true;
+  }
+
+  private createMesh(row: Row): Drawn {
+    const node = row.node as MeshNode;
+    let geometry = this.geometries.get(node);
+    if (!geometry) {
+      geometry = new BufferGeometry()
+        .setAttribute('position', new BufferAttribute(node.positions, 3))
+        .setAttribute('normal', new BufferAttribute(node.normals, 3))
+        .setAttribute('uv', new BufferAttribute(node.uvs, 2))
+        .setIndex(new BufferAttribute(node.indices, 1));
+      this.geometries.set(node, geometry);
+    }
+    const mesh = new Mesh<BufferGeometry, Material>(geometry);
+    mesh.matrixWorld.fromArray(row.world);
+    mesh.userData.row = row;
+    mesh.onBeforeRender = () => { this.requestTexture(mesh.material); };
+    const item: Drawn = { row, mesh, shown: true };
+    if (node.kind === 'mesh' && (node.lodIn > 0 || node.lodOut > 0)) {
+      item.lod = {
+        center: new Vector3(...node.boundingSphere.center).applyMatrix4(mesh.matrixWorld),
+        near: node.lodIn, far: node.lodOut > 0 ? node.lodOut : Infinity,
+      };
+    }
+    return item;
+  }
+
+  private materialFor(row: Row): Material {
+    const source = row.material;
+    if (!source) return NO_MATERIAL;
+    let known = this.materials.get(source);
+    if (!known) {
+      // Steps of the golden ratio keep neighbours in the list apart.
+      known = { color: new Color().setHSL(this.materials.size * 0.618034 % 1, 0.55, 0.5), modes: {} };
+      this.materials.set(source, known);
+    }
+    return known.modes[this.mode] ??= this.createMaterial(source, row, known.color);
+  }
+
+  private createMaterial(source: Kn5Material, row: Row, color: Color): Material {
+    if (this.mode === 'wireframe') return new MeshBasicMaterial({ color: color.clone().multiplyScalar(0.6), wireframe: true });
+    if (this.mode === 'material') return new MeshLambertMaterial({ color });
+
+    const material = new MeshLambertMaterial({ color: NO_TEXTURE });
+    this.untextured.set(material, { source, file: row.file });
+    if (source.blendMode === 1) material.transparent = true;
+    // Alpha to coverage (2) is close enough to a test.
+    if (source.alphaTested || source.blendMode === 2) material.alphaTest = 0.5;
+    material.depthWrite = (source.depthMode ?? 0) === 0;
+    material.depthTest = source.depthMode !== 2;
+    return material;
+  }
+
+  /** Called for what is really drawn, so textures out of view or range stay in the file. */
+  private requestTexture(material: Material): void {
+    const wanted = this.untextured.get(material);
+    if (!wanted || !(material instanceof MeshLambertMaterial)) return;
+    this.untextured.delete(material);
+    void this.loadTexture(wanted.source, wanted.file).then((map) => {
+      if (!map) return;
+      material.map = map;
+      material.color.set('#ffffff');
+      material.needsUpdate = true;
+      this.invalidate();
+    });
+  }
+
+  private createMarkers(rows: readonly Row[]): void {
+    for (const { row, kind } of findSpawns(rows)) {
+      const object = new Mesh(SPAWN, SPAWN_MATERIALS[kind]);
+      const up = new Mesh(SPAWN_UP, UP_MATERIAL);
+      object.add(up);
+      object.renderOrder = up.renderOrder = 10;
+      new Matrix4().fromArray(row.world).decompose(object.position, object.quaternion, new Vector3());
+      this.addMarker({ rows: [row], object, at: object.position, scales: true }, row.node.name, SPAWN_COLORS[kind]);
+    }
+    for (const { name, left, right } of findGates(rows)) {
+      const ends = [left, right].filter((row) => row !== undefined);
+      const [from, to] = ends.map((row) => new Vector3(...positionOf(row))) as [Vector3, Vector3?];
+      // A side on its own becomes a post.
+      const end = to ?? from.clone().add(new Vector3(0, 5, 0));
+      const geometry = new LineGeometry().setPositions([...from, ...end]);
+      const object = new Line2(geometry, GATE_MATERIAL);
+      object.renderOrder = 10;
+      const label = to ? name : `${name}: only ${left ? '_L' : '_R'}`;
+      this.addMarker({ rows: ends, object, at: from.clone().lerp(end, 0.5), scales: false }, label, GATE_COLOR);
+    }
+  }
+
+  private addMarker(marker: Omit<Marker, 'label'>, text: string, color: string): void {
+    const label = document.createElement('span');
+    label.textContent = text;
+    label.style.setProperty('--marker', color);
+    this.labels.append(label);
+    marker.object.userData.row = marker.rows[0];
+    this.markers.add(marker.object);
+    this.marks.push({ ...marker, label });
+  }
+
+  private clearMarkers(): void {
+    for (const { object } of this.marks) if (object instanceof Line2) object.geometry.dispose();
+    this.markers.clear();
+    this.labels.replaceChildren();
+    this.marks = [];
+  }
+
+  /** World bounds of the meshes in a node and below it. */
+  private boundsOf(row: Row): Box3 {
+    const bounds = new Box3();
+    const visit = (at: Row) => {
+      const geometry = this.geometries.get(at.node);
+      if (geometry) {
+        if (!geometry.boundingBox) geometry.computeBoundingBox();
+        bounds.union((geometry.boundingBox as Box3).clone().applyMatrix4(new Matrix4().fromArray(at.world)));
+      }
+      at.children.forEach(visit);
+    };
+    visit(row);
+    return bounds;
+  }
+
+  /** Looks at the whole track. The ground around it is often far larger, so physical meshes decide when there are any. */
+  private frameAll(): void {
+    const bounds = new Box3();
+    const physical = this.drawn.filter(({ row }) => row.group === 'physical');
+    for (const { row } of physical.length > 0 ? physical : this.drawn) bounds.union(this.boundsOf(row));
+    for (const { at } of this.marks) bounds.expandByPoint(at);
+    if (bounds.isEmpty()) bounds.setFromCenterAndSize(new Vector3(), new Vector3(10, 10, 10));
+    this.camera.position.set(0.35, 0.8, 0.9);
+    this.controls.target.set(0, 0, 0);
+    this.lookAt(bounds, 5);
+  }
+
+  /** Moves the camera to see all of `bounds`, from the side it is on now. */
+  private lookAt(bounds: Box3, nearest: number): void {
+    const { center, radius } = bounds.getBoundingSphere(new Sphere());
+    const back = this.camera.position.clone().sub(this.controls.target).normalize();
+    const angle = Math.min(this.camera.fov, this.camera.fov * this.camera.aspect) * Math.PI / 360;
+    this.controls.target.copy(center);
+    this.camera.position.copy(center).addScaledVector(back, Math.max(radius / Math.sin(angle), nearest));
+    this.camera.lookAt(center);
+    this.invalidate();
+  }
+
+  private distance(): number {
+    return this.camera.position.distanceTo(this.controls.target);
+  }
+
+  /** Puts the orbit target straight ahead of the camera. */
+  private keepTarget(distance: number): void {
+    this.controls.target.copy(this.camera.position).addScaledVector(this.camera.getWorldDirection(new Vector3()), distance);
+  }
+
+  private listen(canvas: HTMLCanvasElement): void {
+    let down: { x: number; y: number; moved: boolean } | undefined;
+    canvas.addEventListener('pointerdown', (event) => {
+      canvas.focus();
+      down = event.isPrimary ? { x: event.clientX, y: event.clientY, moved: false } : undefined;
+      if (!this.controls.enabled) canvas.setPointerCapture(event.pointerId);
+    });
+    canvas.addEventListener('webglcontextlost', () => { this.onLost(); });
+    canvas.addEventListener('pointermove', (event) => {
+      if (!down || !event.isPrimary) return;
+      if (Math.hypot(event.clientX - down.x, event.clientY - down.y) > 4) down.moved = true;
+      if (this.controls.enabled) return;
+      const turn = new Euler().setFromQuaternion(this.camera.quaternion, 'YXZ');
+      turn.y -= event.movementX * 0.003;
+      turn.x = Math.max(-1.55, Math.min(1.55, turn.x - event.movementY * 0.003));
+      const distance = this.distance();
+      this.camera.quaternion.setFromEuler(turn);
+      this.keepTarget(distance);
+      this.invalidate();
+    });
+    canvas.addEventListener('pointerup', (event) => {
+      if (down && !down.moved && event.button === 0) this.onSelect(this.pick(event));
+      down = undefined;
+    });
+    canvas.addEventListener('keydown', (event) => {
+      if (event.code in WALK && !event.metaKey && !event.ctrlKey) this.pressed.add(event.code);
+      this.fast = event.shiftKey;
+    });
+    window.addEventListener('keyup', (event) => {
+      this.pressed.delete(event.code);
+      this.fast = event.shiftKey;
+    });
+    canvas.addEventListener('blur', () => { this.pressed.clear(); });
+  }
+
+  private walk(seconds: number): void {
+    const step = new Vector3();
+    for (const code of this.pressed) step.add(new Vector3(...WALK[code as keyof typeof WALK]));
+    if (step.lengthSq() === 0) return;
+    step.applyQuaternion(this.camera.quaternion).setLength(seconds * (this.fast ? 150 : 30));
+    this.camera.position.add(step);
+    this.controls.target.add(step);
+    this.invalidate();
+  }
+
+  private pick(event: PointerEvent): Row | undefined {
+    const { left, top, width, height } = this.renderer.domElement.getBoundingClientRect();
+    const ray = new Raycaster();
+    ray.setFromCamera(new Vector2((event.clientX - left) / width * 2 - 1, 1 - (event.clientY - top) / height * 2), this.camera);
+    ray.params.Line2 = { threshold: 8 };
+    const hit = (objects: Object3D[]) => {
+      let object = ray.intersectObjects(objects)[0]?.object;
+      while (object && !object.userData.row) object = object.parent ?? undefined;
+      return object?.userData.row as Row | undefined;
+    };
+    // Markers are drawn over everything, so they are also hit first.
+    return hit(this.marks.filter(({ object }) => object.visible).map(({ object }) => object))
+      ?? hit(this.drawn.filter(({ mesh }) => mesh.visible).map(({ mesh }) => mesh));
+  }
+
+  private resize(): void {
+    const { clientWidth: width, clientHeight: height } = this.container;
+    if (width === 0 || height === 0) return;
+    this.renderer.setSize(width, height);
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    this.invalidate();
+  }
+
+  private frame(time: number): void {
+    // After a pause in drawing the gap would be one long step.
+    this.walk(Math.min(time - this.lastFrame, 100) / 1000);
+    this.lastFrame = time;
+    if (!this.dirty) return;
+    this.dirty = false;
+
+    const eye = this.camera.position;
+    // Close to the eye only when looking at something close: it keeps depth precise far away.
+    this.camera.near = Math.max(0.1, Math.min(5, this.distance() * 0.005));
+    this.camera.updateProjectionMatrix();
+    // A hidden node that is selected keeps its outline only.
+    const overlay = this.selection.children.find((child) => child instanceof Mesh);
+    for (const { row, mesh, shown, lod } of this.drawn) {
+      const distance = lod && this.useLod ? eye.distanceTo(lod.center) : 0;
+      mesh.visible = shown && (!lod || row === this.selected || (distance >= lod.near && distance < lod.far));
+      if (overlay && row === this.selected) overlay.visible = mesh.visible;
+    }
+    for (const { object, at, scales } of this.marks) if (scales) object.scale.setScalar(Math.max(1, eye.distanceTo(at) * 0.006));
+    this.renderer.render(this.scene, this.camera);
+    this.placeLabels();
+  }
+
+  /** Puts each label over its marker and leaves out those that would cover another. */
+  private placeLabels(): void {
+    const { clientWidth: width, clientHeight: height } = this.container;
+    const taken: [number, number, number][] = [];
+    // The selected one first, then the few gates, then what is nearest.
+    const rank = (mark: Marker) => this.selected && mark.rows.includes(this.selected) ? -2 : mark.scales ? mark.at.distanceToSquared(this.camera.position) : -1;
+    const ranked = this.marks.map((mark) => ({ mark, rank: rank(mark) })).sort((a, b) => a.rank - b.rank);
+    for (const { mark } of ranked) {
+      const point = mark.at.clone().project(this.camera);
+      const x = (point.x + 1) / 2 * width, y = (1 - point.y) / 2 * height;
+      const half = (mark.label.textContent.length * 6.5 + 12) / 2;
+      const free = mark.object.visible && point.z < 1 && Math.abs(point.x) < 1 && Math.abs(point.y) < 1
+        && taken.every(([otherX, otherY, otherHalf]) => Math.abs(x - otherX) > half + otherHalf || Math.abs(y - otherY) > 20);
+      mark.label.hidden = !free;
+      if (!free) continue;
+      taken.push([x, y, half]);
+      mark.label.style.transform = `translate(-50%, -170%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    }
+  }
+}
+
+const positionOf = ({ world }: Row) => [world[12] ?? 0, world[13] ?? 0, world[14] ?? 0] as const;
+
+const OVER = { depthTest: false, transparent: true };
+const OVERLAY = new MeshBasicMaterial({ color: SELECTED, opacity: 0.15, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+const UP_MATERIAL = new MeshBasicMaterial({ color: '#2c9c3e', ...OVER });
+const GATE_MATERIAL = new LineMaterial({ color: GATE_COLOR, linewidth: 4, ...OVER });
+const SPAWN_MATERIALS = {
+  start: new MeshBasicMaterial({ color: SPAWN_COLORS.start, ...OVER }),
+  pit: new MeshBasicMaterial({ color: SPAWN_COLORS.pit, ...OVER }),
+  hotlap: new MeshBasicMaterial({ color: SPAWN_COLORS.hotlap, ...OVER }),
+};
+/** A 4 m arrow along local +Z, the driving direction, and a 2 m bar along local +Y. */
+const SPAWN = mergeGeometries([
+  new CylinderGeometry(0.12, 0.12, 2.8).rotateX(Math.PI / 2).translate(0, 0, 1.4),
+  new ConeGeometry(0.45, 1.2).rotateX(Math.PI / 2).translate(0, 0, 3.4),
+]);
+const SPAWN_UP = new CylinderGeometry(0.08, 0.08, 2).translate(0, 1, 0);
