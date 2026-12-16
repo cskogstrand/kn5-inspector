@@ -9,8 +9,8 @@ One lead session orchestrates. Each step below runs in its own session.
 | --- | --- | --- | --- |
 | 1 Parser | Root config, `packages/kn5-parser`, `packages/test-fixtures`, `apps/cli` (`dump` only), `fixtures/`, `docs/decisions.md` | – | Done |
 | 1b Rule research | `docs/rules-research.md` | – | Done |
-| 2 Validator + CLI | `packages/track-folder`, `packages/validator`, `apps/cli` | 1, 1b | Started |
-| 3 Viewer | `apps/web` | 2 | Waiting |
+| 2 Validator + CLI | `packages/track-folder`, `packages/validator`, `apps/cli` | 1, 1b | Done |
+| 3 Viewer | `apps/web` | 2 | Started |
 | 4 Validation panel | `apps/web` | 3 | Waiting |
 | 5 Polish (optional) | `apps/web` | 4 | Christer decides |
 
@@ -41,6 +41,15 @@ the spec's rule table**. In addition:
 - The research's "Candidate new rules" are out of scope until Christer asks for them.
 - Predictions about the game come from decompilation notes and are untested in AC. Finding messages must not claim more.
 - rustyAC is GPL-3.0: use the facts, never copy code.
+
+## Decisions for step 3
+
+- Layouts are in scope: the user picks one, and the viewer shows its files as one scene with `placedRoot`.
+- Never hold a whole kn5 longer than parsing needs. Textures are read on demand from the `File` with the stored offset and
+  length. The CLI peaks at 1.5 GB on the local track, and a browser tab has less room.
+- No axis or UV conversion; see [decisions.md](decisions.md).
+- UI text is in English.
+- Findings panel, colour by surface and export belong to step 4.
 
 ## Toolchain
 
