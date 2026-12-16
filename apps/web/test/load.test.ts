@@ -1,6 +1,6 @@
 import { scene } from '@kn5-inspector/test-fixtures';
 import { expect, test } from 'vitest';
-import { loadKn5, openTrack, splitForViewer } from '../src/load.ts';
+import { emptyScene, loadKn5, openTrack, splitForViewer } from '../src/load.ts';
 
 const kn5 = () => scene().material('road').base('AC_PIT_0').mesh('1ROAD').skinned('FLAG').write();
 const file = (bytes: Uint8Array) => new File([new Uint8Array(bytes)], 'x.kn5');
@@ -27,6 +27,14 @@ test('the viewer takes normals and UVs, and the worker keeps what the validator 
   expect([sent.positions.length, sent.normals.length, sent.uvs.length, sent.indices.length]).toEqual([12, 12, 8, 6]);
   expect([kept.positions.length, kept.normals.length, kept.uvs.length, kept.indices.length]).toEqual([12, 0, 0, 6]);
   expect([sent.tangents.length, skinned.weights.length, skinned.boneIndices.length]).toEqual([0, 0, 0]);
+});
+
+test('a closed scene holds no geometry, and can be closed twice', async () => {
+  const parsed = await loadKn5(file(kn5()), () => undefined);
+  emptyScene(parsed);
+  emptyScene(parsed);
+  expect(parsed.root.children.map((node) => node.kind === 'base' ? undefined : [node.positions.length, node.normals.length, node.uvs.length, node.indices.length]))
+    .toEqual([undefined, [0, 0, 0, 0], [0, 0, 0, 0]]);
 });
 
 const files = (contents: Record<string, string>) => Object.entries(contents).map(([path, text]) => ({ path, file: new File([text], path) }));

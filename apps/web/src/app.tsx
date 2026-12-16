@@ -133,16 +133,13 @@ export function App() {
     setTextureProblems([]);
     setValidation({ state: 'waiting' });
     setProgress('opening');
-    const current = session.current = new TrackSession(input, (read) => { if (awaited.current === read.path) setProgress(read); });
-    current.onValidating = (path) => { if (session.current === current) setValidation({ state: 'running', path }); };
+    const current = startSession(input, session, awaited, setProgress, setValidation);
     try {
       const track = await current.track;
       const scenes = new Map<string, Kn5Scene>();
       const next = { session: current, track, isFolder: input.isFolder, scenes };
       if (viewer.current) {
-        viewer.current.loadTexture = textureSource(current.files, scenes, viewer.current.hasS3tc, (problem) => {
-          if (session.current === current) setTextureProblems((before) => before.includes(problem) ? before : [...before, problem]);
-        });
+        viewer.current.loadTexture = textureSource(current.files, scenes, viewer.current.hasS3tc, problemsOf(current, session, setTextureProblems));
       }
       setOpened(next);
       const isKept = view !== undefined && track.layouts.some(({ id }) => id === view.layoutId);
@@ -390,6 +387,24 @@ export function App() {
       </aside>
     </div>
   );
+}
+
+type Ref<T> = { current: T | undefined };
+
+/**
+ * These two make what is called for as long as a track is open. A function made in App keeps everything App showed at that moment,
+ * which is the track before this one, and through it the one before that: 290 MB for each reload of a large track.
+ */
+function startSession(
+  input: TrackInput, session: Ref<TrackSession>, awaited: Ref<string>, setProgress: (progress: Progress) => void, setValidation: (validation: Validation) => void,
+): TrackSession {
+  const current = new TrackSession(input, (read) => { if (awaited.current === read.path) setProgress(read); });
+  current.onValidating = (path) => { if (session.current === current) setValidation({ state: 'running', path }); };
+  session.current = current;
+  return current;
+}
+function problemsOf(current: TrackSession, session: Ref<TrackSession>, setProblems: (update: (before: string[]) => string[]) => void) {
+  return (problem: string) => { if (session.current === current) setProblems((before) => before.includes(problem) ? before : [...before, problem]); };
 }
 
 function useMedia(query: string): boolean {

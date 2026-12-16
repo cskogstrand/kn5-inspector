@@ -30,6 +30,17 @@ export async function loadKn5(file: File, onProgress: (read: number) => void, st
   }
 }
 
+/** Frees the geometry now, not at the next garbage collection: the next track is on its way in. The scene cannot be drawn afterwards. */
+export function emptyScene({ root }: Kn5Scene): void {
+  const visit = (node: Kn5Node) => {
+    if (node.kind !== 'base') {
+      for (const { buffer } of [node.positions, node.normals, node.uvs, node.indices]) if (!(buffer as ArrayBuffer).detached) (buffer as ArrayBuffer).transfer(0);
+    }
+    node.children.forEach(visit);
+  };
+  visit(root);
+}
+
 /**
  * Buffers to transfer when posting `scene` to the viewer. Positions and indices are not among them, so they are copied:
  * the viewer draws and picks with them, and the validator reads them here. Arrays nobody uses are dropped.

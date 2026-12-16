@@ -2,6 +2,7 @@ import type { Kn5Scene } from '@kn5-inspector/kn5-parser';
 import type { TrackFolder } from '@kn5-inspector/track-folder';
 import type { Report } from '@kn5-inspector/validator';
 import type { TrackInput } from './input.ts';
+import { emptyScene } from './load.ts';
 import type { Request, Response } from './worker.ts';
 
 export type Progress = { path: string; read: number; total: number };
@@ -66,8 +67,10 @@ export class TrackSession {
     return this.report.promise;
   }
 
+  /** Also empties the scenes. Something that is slow to let go of them, such as an effect from an earlier render, then keeps little. */
   close(): void {
     this.worker.terminate();
+    for (const load of this.loads.values()) load.then(emptyScene, () => undefined);
   }
 
   private post(request: Request): void {
