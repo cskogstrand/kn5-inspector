@@ -5,6 +5,7 @@ import {
 import type { Kn5Scene } from '@kn5-inspector/kn5-parser';
 import { DDSLoader } from 'three/addons/loaders/DDSLoader.js';
 import { decodeDxt } from './dxt.ts';
+import { isStale } from './input.ts';
 import type { TextureSource } from './viewer.ts';
 
 /** Loads each diffuse texture once, when a material first asks for it. */
@@ -31,7 +32,8 @@ export function textureSource(
       if (!entry || !source) throw new Error('not in the file');
       return readTexture(source.slice(entry.offset, entry.offset + entry.length), hasS3tc);
     }).catch((error: unknown) => {
-      onProblem(`${file}: texture ${name}: ${error instanceof Error ? error.message : String(error)}`);
+      // One for the file, not one for each of its textures.
+      onProblem(isStale(error) ? `${file} has changed on disk since it was opened, so its other textures cannot be read. Reload.` : `${file}: texture ${name}: ${error instanceof Error ? error.message : String(error)}`);
       return undefined;
     });
     lanes[lane] = texture;

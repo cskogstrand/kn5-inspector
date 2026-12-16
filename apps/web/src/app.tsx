@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { TrackSession, type Progress } from './client.ts';
 import { Details } from './details.tsx';
 import { layoutFor, reveal, rowsFor } from './findings.ts';
-import { fromDrop, fromPicker, type TrackInput } from './input.ts';
+import { fromDrop, fromHandles, fromPicker, readError, type TrackInput } from './input.ts';
 import { Legend } from './legend.tsx';
 import { Findings, type Validation } from './panel.tsx';
 import { buildRows, listRows, type Filter, type Row } from './rows.ts';
@@ -13,6 +13,7 @@ import { textureSource } from './textures.ts';
 import { describeOff, rowsOfKinds, toggleOnly, type SurfaceKind } from './surfaces.ts';
 import { applyTheme, parseTheme, readTheme } from './theme.ts';
 import { Tree } from './tree.tsx';
+import { findAgain, isSameTrack, remember, type KeptView } from './view.ts';
 import { Viewer, type CameraMode, type Mode } from './viewer.ts';
 
 type Opened = { session: TrackSession; track: TrackFolder; isFolder: boolean; scenes: Map<string, Kn5Scene> };
@@ -32,6 +33,8 @@ export function App() {
   const stage = useRef<HTMLDivElement>(null);
   const viewer = useRef<Viewer>(undefined);
   const session = useRef<TrackSession>(undefined);
+  /** What was opened last, also when it could not be read. */
+  const [source, setSource] = useState<TrackInput>();
   const [opened, setOpened] = useState<Opened>();
   const [layoutId, setLayoutId] = useState('');
   const [rows, setRows] = useState<Row[]>([]);
@@ -47,6 +50,8 @@ export function App() {
   const [mode, setMode] = useState<Mode>('textured');
   const [camera, setCamera] = useState<CameraMode>('orbit');
   const [lod, setLod] = useState(false);
+  /** The browser cannot read the files again by itself, so they must be picked once more. */
+  const [mustPick, setMustPick] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [theme, setTheme] = useState(() => readTheme());
   const isNarrow = useMedia('(max-width: 760px)');
@@ -69,10 +74,13 @@ export function App() {
       setQuery('');
       if (row) setOpen((before) => withAncestors(before, row));
     };
-    created.onLost = () => { setProblems(['The browser ran out of graphics memory or reset it. Open the track again.']); };
+    created.onLost = () => { setProblems(['The browser ran out of graphics memory or reset it. Press Reload.']); };
     viewer.current = created;
   }, []);
-  useEffect(() => { viewer.current?.show(rows, surfaces); }, [rows]);
+  useEffect(() => {
+    viewer.current?.show(rows, surfaces, keepCamera.current);
+    if (rows.length > 0) keepCamera.current = false;
+  }, [rows]);
   useEffect(() => { viewer.current?.setFilter(shownBy); }, [rows, shownBy]);
   useEffect(() => {
     applyTheme(theme);
@@ -85,16 +93,42 @@ export function App() {
   // After `show`, which looks at the whole layout.
   useEffect(() => { if (jump) viewer.current?.focus(...jump.rows); }, [jump]);
 
+  /** The view to put back when the same track is opened again. Text only, so the old track can be freed. */
+  const kept = useRef<KeptView>(undefined);
+  const keepCamera = useRef(false);
+
+  function keepView(): void {
+    // After a reload that failed there is nothing on screen, and what was kept before it still counts.
+    if (rows.length === 0 && kept.current) return;
+    kept.current = {
+      layoutId, hasCamera: rows.length > 0,
+      selected: remember(rows, new Set(selected ? [selected] : [])), hidden: remember(rows, filter.hidden),
+      open: remember(rows, open), revealed: remember(rows, filter.revealed),
+      readable: new Set(opened?.scenes.keys()), failed: new Map(),
+    };
+  }
+
   async function openTrack(input: TrackInput | undefined) {
     if (!input) {
       setProblems(['No .kn5 file in what you opened. Drop a track folder, or one or more .kn5 files.']);
       return;
     }
+    if (source && isSameTrack(source, input)) keepView();
+    else {
+      kept.current = undefined;
+      setKindsOff(new Set());
+    }
+    const view = kept.current;
+    setSource(input);
+    setMustPick(false);
     session.current?.close();
     viewer.current?.clear();
     setOpened(undefined);
     setRows([]);
+    // The old nodes would keep the old track in memory while the new one is read.
     select(undefined);
+    setOpen(new Set());
+    setFilter((before) => ({ ...before, hidden: new Set() }));
     setProblems([]);
     setTextureProblems([]);
     setValidation({ state: 'waiting' });
@@ -107,11 +141,16 @@ export function App() {
       const next = { session: current, track, isFolder: input.isFolder, scenes };
       if (viewer.current) {
         viewer.current.loadTexture = textureSource(current.files, scenes, viewer.current.hasS3tc, (problem) => {
-          if (session.current === current) setTextureProblems((before) => [...before, problem]);
+          if (session.current === current) setTextureProblems((before) => before.includes(problem) ? before : [...before, problem]);
         });
       }
       setOpened(next);
-      await showLayout(next, track.layouts[0]?.id ?? '');
+      const isKept = view !== undefined && track.layouts.some(({ id }) => id === view.layoutId);
+      await showLayout(next, isKept ? view.layoutId : track.layouts[0]?.id ?? '', view);
+      if (session.current !== current) return;
+      // It is on screen again. Until then another try can use it.
+      kept.current = undefined;
+      if (view && !isKept) setProblems((before) => [`Layout ${layoutName(view.layoutId)} is no longer in this track.`, ...before]);
     } catch (error) {
       if (session.current !== current) return;
       setProgress(undefined);
@@ -128,7 +167,7 @@ export function App() {
   /** The file the layout on its way in is waiting for. Others are read for validation, out of sight. */
   const awaited = useRef<string>(undefined);
   /** Returns the nodes, unless another layout or track was asked for meanwhile. */
-  async function showLayout({ session: current, track, scenes }: Opened, id: string): Promise<Row[] | undefined> {
+  async function showLayout({ session: current, track, scenes }: Opened, id: string, view?: KeptView): Promise<Row[] | undefined> {
     const layout = track.layouts.find((candidate) => candidate.id === id);
     if (!layout) return;
     const isCurrent = () => session.current === current && wantedLayout.current === id;
@@ -140,6 +179,10 @@ export function App() {
       ...layout.uiError === undefined ? [] : [`ui_track.json: ${layout.uiError}`],
       ...layout.models.length === 0 ? ['This layout names no kn5 file, so there is nothing to show. Open the .kn5 files directly to see them.'] : [],
     ];
+    if (view) {
+      const gone = layout.models.find(({ file, path }) => path === undefined && view.readable.has(file));
+      if (gone) stopIfUnfinished(view, gone.file, undefined, 'It is missing.');
+    }
     for (const path of new Set(layout.models.flatMap((model) => model.path ?? []))) {
       awaited.current = path;
       if (!scenes.has(path)) setProgress({ path, read: 0, total: current.files.get(path)?.size ?? 0 });
@@ -147,6 +190,8 @@ export function App() {
         const scene = await current.load(path);
         scenes.set(path, scene);
       } catch (error) {
+        if (!isCurrent()) return;
+        if (view?.readable.has(path)) stopIfUnfinished(view, path, current.files.get(path), messageOf(error));
         found.unshift(`${path}: ${messageOf(error)}`);
       }
       if (!isCurrent()) return;
@@ -154,14 +199,45 @@ export function App() {
     awaited.current = undefined;
     const next = buildRows(layout.models, scenes);
     setProblems(found);
-    select(undefined);
-    setFilter((before) => ({ ...before, hidden: new Set() }));
+    const isSameLayout = view?.layoutId === id;
+    const [again] = isSameLayout ? findAgain(next, view.selected) : [];
+    select(again);
+    setFilter((before) => ({
+      ...before, hidden: isSameLayout ? findAgain(next, view.hidden) : new Set(), revealed: isSameLayout ? findAgain(next, view.revealed) : new Set(),
+    }));
     // With many files the list of files is the useful start.
-    setOpen(new Set(next.filter((row) => row.depth === 0 && layout.models.length === 1)));
+    setOpen(isSameLayout && view.hasCamera ? findAgain(next, view.open) : new Set(next.filter((row) => row.depth === 0 && layout.models.length === 1)));
+    keepCamera.current = isSameLayout && view.hasCamera;
     setRows(next);
     setProgress(undefined);
     return next;
   }
+
+  async function reload(): Promise<void> {
+    if (!source || progress) return;
+    if (!source.reread) {
+      setMustPick(true);
+      return;
+    }
+    const before = session.current;
+    setProgress('opening');
+    let input: TrackInput | undefined;
+    try {
+      // The old scene stays until the files are found.
+      input = await source.reread();
+      if (!input) throw new Error('There is no .kn5 file any more.');
+    } catch (error) {
+      if (session.current !== before) return;
+      setProgress(undefined);
+      setProblems([`${source.name} could not be opened again, so this is still the old version. ${readError(error)}`]);
+      return;
+    }
+    if (session.current === before) await latest.current.openTrack(input);
+  }
+  /** For what waits for files: the selection and camera may change meanwhile, and the newest must be kept. */
+  const latest = useRef({ openTrack });
+  latest.current = { openTrack };
+  const openLatest = (input: TrackInput | undefined) => latest.current.openTrack(input);
 
   /** Every selection goes through here, so what the last finding revealed is hidden again. */
   function select(row: Row | undefined): void {
@@ -201,8 +277,8 @@ export function App() {
   const off = describeOff(kindsOff);
   const found = validation.state === 'done' ? validation.report.findings.length : undefined;
 
-  const isEmpty = !opened && !progress;
-  const Title = opened ? 'h1' : 'strong';
+  const isEmpty = !source && !progress;
+  const Title = source ? 'h1' : 'strong';
 
   return (
     <div
@@ -212,16 +288,17 @@ export function App() {
       onDrop={(event) => {
         event.preventDefault();
         setDragging(false);
-        if (event.dataTransfer) void fromDrop(event.dataTransfer).then(openTrack, (error: unknown) => { setProblems([messageOf(error)]); });
+        if (event.dataTransfer) void fromDrop(event.dataTransfer).then(openLatest, (error: unknown) => { setProblems([readError(error)]); });
       }}
     >
       <header>
-        <Title class="title" title={opened?.track.name}>{opened?.track.name ?? 'kn5-inspector'}</Title>
+        <Title class="title" title={source?.name}>{source?.name ?? 'kn5-inspector'}</Title>
         {opened && opened.track.layouts.length > 1 && (
           <select aria-label="Layout" value={layoutId} onChange={(event) => { void showLayout(opened, event.currentTarget.value); }}>
             {opened.track.layouts.map(({ id }) => <option key={id} value={id}>{layoutName(id)}</option>)}
           </select>
         )}
+        {source && <button type="button" aria-disabled={progress !== undefined} title="Read the files again after an export and keep the view" onClick={() => { void reload(); }}>Reload</button>}
         <button type="button" class="panel-toggle" aria-pressed={showPanel} onClick={() => { setShowPanel(!showPanel); }}>Panel</button>
       </header>
 
@@ -247,7 +324,7 @@ export function App() {
               <option value="dark">Dark</option>
             </select>
           </label>
-          {!isEmpty && <Pickers onPick={openTrack} folder="Open folder" files="Open files" />}
+          {!isEmpty && <Pickers onPick={openLatest} onError={setProblems} folder="Open folder" files="Open files" />}
         </div>
       </div>
 
@@ -257,7 +334,7 @@ export function App() {
           <div class="welcome">
             <h1>Open an Assetto Corsa track</h1>
             <p>Drop the track folder here to see every layout, or drop one or more .kn5 files.</p>
-            <Pickers onPick={openTrack} folder="Open track folder" files="Open .kn5 files" />
+            <Pickers onPick={openLatest} onError={setProblems} folder="Open track folder" files="Open .kn5 files" />
             <p class="quiet">The files are read on this computer and not sent anywhere.</p>
           </div>
         )}
@@ -274,6 +351,15 @@ export function App() {
           </div>
         )}
         {progress && <Loading progress={progress} />}
+        {mustPick && !progress && source && (
+          <div class="loading again" role="alert">
+            <p>This browser does not let the page read {source.isFolder ? 'a folder' : 'files'} chosen this way again. Choose <b>{source.name}</b> once more, or drop it here. The view is kept.</p>
+            <div class="pickers">
+              <Pickers onPick={openLatest} onError={setProblems} {...(source.isFolder ? { folder: 'Choose folder' } : { files: 'Choose files' })} />
+              <button type="button" onClick={() => { setMustPick(false); }}>Cancel</button>
+            </div>
+          </div>
+        )}
         {warnings.length > 0 && (
           <details class="problems" open={problems.some((problem) => !problem.startsWith('Missing'))}>
             <summary>{warnings.length === 1 ? '1 problem while loading' : `${warnings.length} problems while loading`}</summary>
@@ -316,7 +402,27 @@ function useMedia(query: string): boolean {
   return matches;
 }
 
-function Pickers({ onPick, folder, files }: { onPick: (input: TrackInput | undefined) => void; folder: string; files: string }) {
+type Handles = (FileSystemDirectoryHandle | FileSystemFileHandle)[];
+/** Only in Chromium. What they return can be read again after an export, which the files of an `<input>` cannot. */
+const pickers = window as unknown as {
+  showDirectoryPicker?: () => Promise<FileSystemDirectoryHandle>;
+  showOpenFilePicker?: (options: object) => Promise<FileSystemFileHandle[]>;
+};
+const pickFolder = pickers.showDirectoryPicker && (async (): Promise<Handles> => [await (pickers.showDirectoryPicker as () => Promise<FileSystemDirectoryHandle>)()]);
+const pickFiles = pickers.showOpenFilePicker && ((): Promise<Handles> => (pickers.showOpenFilePicker as (options: object) => Promise<Handles>)(
+  { multiple: true, types: [{ description: 'Assetto Corsa model', accept: { 'application/octet-stream': ['.kn5'] } }] }));
+
+function Pickers({ onPick, onError, folder, files }: {
+  onPick: (input: TrackInput | undefined) => void; onError: (problems: string[]) => void; folder?: string; files?: string;
+}) {
+  const ask = (picker: (() => Promise<Handles>) | undefined) => (event: Event) => {
+    if (!picker) return;
+    event.preventDefault();
+    void picker().then(fromHandles).then(onPick).catch((error: unknown) => {
+      // AbortError: the dialog was closed.
+      if (!(error instanceof DOMException && error.name === 'AbortError')) onError([readError(error)]);
+    });
+  };
   const pick = (event: { currentTarget: HTMLInputElement }) => {
     const input = event.currentTarget;
     if (input.files?.length) onPick(fromPicker(input.files));
@@ -325,8 +431,8 @@ function Pickers({ onPick, folder, files }: { onPick: (input: TrackInput | undef
   };
   return (
     <div class="pickers">
-      <label class="button"><input type="file" {...{ webkitdirectory: true }} onChange={pick} />{folder}</label>
-      <label class="button"><input type="file" multiple accept=".kn5" onChange={pick} />{files}</label>
+      {folder && <label class="button"><input type="file" {...{ webkitdirectory: true }} onClick={ask(pickFolder)} onChange={pick} />{folder}</label>}
+      {files && <label class="button"><input type="file" multiple accept=".kn5" onClick={ask(pickFiles)} onChange={pick} />{files}</label>}
     </div>
   );
 }
@@ -351,6 +457,17 @@ function Loading({ progress }: { progress: Progress | 'opening' }) {
       <span>{megabytes(read)} of {megabytes(total)} MB</span>
     </div>
   );
+}
+
+/**
+ * A file that could be read before the reload and now cannot is most likely half written. Half a track would look like a broken
+ * export, so nothing is shown. The second time the same bytes fail, nobody is writing them, and the rest of the track is shown.
+ */
+function stopIfUnfinished(view: KeptView, path: string, file: File | undefined, reason: string): void {
+  const state = file ? `${file.size} ${file.lastModified}` : 'missing';
+  if (view.failed.get(path) === state) return;
+  view.failed.set(path, state);
+  throw new Error(`${path} could be read before and cannot be read now. The export is probably still writing it. Press Reload when it is done. ${reason}`);
 }
 
 const megabytes = (bytes: number) => Math.ceil(bytes / 1e6).toLocaleString('en');

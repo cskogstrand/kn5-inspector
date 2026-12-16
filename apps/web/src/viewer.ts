@@ -102,8 +102,8 @@ export class Viewer {
     this.renderer.setAnimationLoop((time) => { this.frame(time); });
   }
 
-  /** Shows a layout. Geometry and textures of nodes seen before are reused. */
-  show(rows: readonly Row[], surfaces: readonly Surface[]): void {
+  /** Shows a layout. Geometry and textures of nodes seen before are reused. The camera looks at all of it, unless told to stay. */
+  show(rows: readonly Row[], surfaces: readonly Surface[], keepCamera = false): void {
     this.surfaces = surfaces;
     this.meshes.clear();
     this.clearMarkers();
@@ -111,7 +111,7 @@ export class Viewer {
     for (const { mesh } of this.drawn) this.meshes.add(mesh);
     this.createMarkers(rows);
     this.setMode(this.mode);
-    this.frameAll();
+    if (rows.length > 0 && !keepCamera) this.frameAll();
   }
 
   /** Frees everything on the GPU that belongs to the open track. */

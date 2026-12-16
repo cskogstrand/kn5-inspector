@@ -1,7 +1,7 @@
 import type { Kn5Scene } from '@kn5-inspector/kn5-parser';
 import type { TrackFolder } from '@kn5-inspector/track-folder';
 import type { Report } from '@kn5-inspector/validator';
-import type { TrackInput } from './input.ts';
+import { readError, type TrackInput } from './input.ts';
 import { loadKn5, openTrack, splitForViewer } from './load.ts';
 import { validateOpened } from './validate.ts';
 
@@ -34,7 +34,7 @@ async function parse(path: string): Promise<Kn5Scene> {
     scenes.set(path, scene);
     return scene;
   } catch (error) {
-    unreadable.set(path, messageOf(error));
+    unreadable.set(path, readError(error));
     throw error;
   }
 }
@@ -71,11 +71,9 @@ async function handle(request: Request): Promise<void> {
     // The client asks for each path once, so normals and UVs are still here.
     post({ type: 'scene', path, scene }, splitForViewer(scene));
   } catch (error) {
-    post({ type: 'error', of: request.type === 'load' ? request.path : { request: request.type }, message: messageOf(error) });
+    post({ type: 'error', of: request.type === 'load' ? request.path : { request: request.type }, message: readError(error) });
   }
 }
-
-const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error);
 
 // One at a time, so only one whole file is in memory.
 let queue = Promise.resolve();

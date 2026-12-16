@@ -1,29 +1,13 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, test, type Page } from '@playwright/test';
 import { scene } from '@kn5-inspector/test-fixtures';
-import { FILES, ground, objects, quad } from '../../../packages/validator/test/helpers.ts';
+import { FILES, ground, objects } from '../../../packages/validator/test/helpers.ts';
+import { twoLayouts, writeFolder } from './helpers.ts';
 
 const CLI = join(import.meta.dirname, '../../cli/src/main.ts');
-const hidden = { flags: { castShadows: true, visible: false, transparent: false } };
 
-function writeFolder(info: TestInfo, name: string, files: Record<string, string | Uint8Array>): string {
-  const folder = info.outputPath(name);
-  for (const [path, content] of Object.entries(files)) {
-    mkdirSync(dirname(join(folder, path)), { recursive: true });
-    writeFileSync(join(folder, path), content);
-  }
-  return folder;
-}
-/** A healthy main layout, and a layout `pit` with a roof over its spawns that the game does not draw. */
-const twoLayouts = () => ({
-  ...FILES, 'ui/pit/ui_track.json': '{"pitboxes":"2"}', 'pit/data/surfaces.ini': FILES['data/surfaces.ini'],
-  'models.ini': '[MODEL_0]\nFILE=road.kn5\n[MODEL_1]\nFILE=spawns.kn5', 'models_pit.ini': '[MODEL_0]\nFILE=road.kn5\n[MODEL_1]\nFILE=roof.kn5',
-  'road.kn5': ground(scene()).mesh('GRASS_look', quad(0.02, 60)).write(),
-  'spawns.kn5': objects(scene()).write(),
-  'roof.kn5': objects(scene()).material('roof').mesh('1WALL_roof', { ...quad(5, 1), ...hidden }).write(),
-});
 async function open(page: Page, path: string) {
   await page.goto('/');
   await page.locator(path.endsWith('.kn5') ? '.welcome input[accept=".kn5"]' : '.welcome input').first().setInputFiles(path);

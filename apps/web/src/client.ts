@@ -46,7 +46,8 @@ export class TrackSession {
     this.worker.onmessageerror = () => { stop('a message could not be read, maybe out of memory'); };
     // Nobody listens before `validate`. Without this an early failure is logged as unhandled.
     this.report.promise.catch(() => undefined);
-    this.post({ type: 'open', input });
+    const { name, isFolder, files } = input;
+    this.post({ type: 'open', input: { name, isFolder, files } });
   }
 
   load(path: string): Promise<Kn5Scene> {
