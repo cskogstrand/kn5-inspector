@@ -109,7 +109,8 @@ test('says which rules could not run when a file is broken, and checks the rest'
   await expect(page.locator('.stage')).toHaveAttribute('data-state', 'ready');
   await expect(page.locator('.skipped')).toContainText(/roof\.kn5 could not be read: .* at byte 6/);
   await expect(page.locator('.skipped')).toContainText('Layout pit needs roof.kn5');
-  await expect(summary(page)).not.toContainText('Every rule ran');
+  await expect(summary(page)).toContainText('The check is incomplete.');
+  await expect(page.getByRole('button', { name: /^Findings \(\d+\), incomplete$/ })).toBeVisible();
 });
 
 test('tells no findings from rules that were skipped', async ({ page }, info) => {
@@ -118,6 +119,7 @@ test('tells no findings from rules that were skipped', async ({ page }, info) =>
   await open(page, folder);
   await expect(summary(page)).toHaveText('No findings. Every rule ran.');
   await open(page, join(folder, 'clean.kn5'));
-  await expect(summary(page)).toHaveText('No findings from the rules that ran.');
+  await expect(summary(page)).toHaveText('No findings from the rules that ran. The check is incomplete.');
+  await expect(page.getByRole('button', { name: 'Findings (0), incomplete', exact: true })).toBeVisible();
   await expect(page.locator('.skipped')).toContainText('Some rules did not run');
 });

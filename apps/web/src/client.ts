@@ -1,4 +1,4 @@
-import type { Kn5Scene } from '@kn5-inspector/kn5-parser';
+import type { Kn5ErrorCode, Kn5Scene } from '@kn5-inspector/kn5-parser';
 import type { TrackFolder } from '@kn5-inspector/track-folder';
 import type { Report } from '@kn5-inspector/validator';
 import type { TrackInput } from './input.ts';
@@ -8,6 +8,15 @@ import type { Request, Response } from './worker.ts';
 export type Progress = { path: string; read: number; total: number };
 
 type Waiting<T> = { resolve: (value: T) => void; reject: (error: Error) => void };
+
+/** A kn5 the parser could not make sense of. The message is for someone who knows the format. */
+export class DamagedFile extends Error {
+  readonly code: Kn5ErrorCode;
+  constructor(message: string, code: Kn5ErrorCode) {
+    super(message);
+    this.code = code;
+  }
+}
 
 /** One opened track and its worker. Each kn5 is parsed once, however many layouts use it, and for validation too. */
 export class TrackSession {
@@ -31,9 +40,9 @@ export class TrackSession {
       else if (data.type === 'validating') this.onValidating(data.path);
       else if (data.type === 'report') this.report.resolve(data.report);
       else {
-        const { of: failed, message } = data;
+        const { of: failed, message, code } = data;
         const { reject } = typeof failed === 'string' ? this.waiting.get(failed) ?? opened : failed.request === 'open' ? opened : this.report;
-        reject(new Error(message));
+        reject(code ? new DamagedFile(message, code) : new Error(message));
       }
     };
     // Out of memory, or a message that could not be copied.

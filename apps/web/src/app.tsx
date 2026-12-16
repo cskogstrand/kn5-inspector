@@ -2,9 +2,9 @@ import type { Kn5Scene } from '@kn5-inspector/kn5-parser';
 import type { Surface, TrackFolder } from '@kn5-inspector/track-folder';
 import { layoutName, type Finding } from '@kn5-inspector/validator';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { TrackSession, type Progress } from './client.ts';
+import { DamagedFile, TrackSession, type Progress } from './client.ts';
 import { Details } from './details.tsx';
-import { layoutFor, reveal, rowsFor } from './findings.ts';
+import { coverage, layoutFor, reveal, rowsFor, tabLabel } from './findings.ts';
 import { fromDrop, fromHandles, fromPicker, readError, type TrackInput } from './input.ts';
 import { Legend } from './legend.tsx';
 import { Findings, type Validation } from './panel.tsx';
@@ -190,7 +190,9 @@ export function App() {
       } catch (error) {
         if (!isCurrent()) return;
         if (view?.readable.has(path)) stopIfUnfinished(view, path, current.files.get(path), messageOf(error));
-        found.unshift(`${path}: ${messageOf(error)}`);
+        found.unshift(error instanceof DamagedFile
+          ? `${path} ${error.code === 'bad-magic' ? 'is not a kn5 file, or it is damaged' : 'is damaged or cut short'}. It is not shown and not checked. Export it again.\n${error.message}`
+          : `${path}: ${messageOf(error)}`);
       }
       if (!isCurrent()) return;
     }
@@ -273,9 +275,9 @@ export function App() {
     setFilter((before) => ({ ...before, revealed: new Set() }));
   };
   const off = describeOff(kindsOff);
-  const found = validation.state === 'done' ? validation.report.findings.length : undefined;
-
   const isEmpty = !source && !progress;
+  /** Opened, but there is nothing in the 3D view. The reason goes where people look. */
+  const isBlank = !isEmpty && !progress && rows.length === 0;
   const Title = source ? 'h1' : 'strong';
 
   return (
@@ -359,9 +361,12 @@ export function App() {
           </div>
         )}
         {warnings.length > 0 && (
-          <details class="problems" open={problems.some((problem) => !problem.startsWith('Missing'))}>
-            <summary>{warnings.length === 1 ? '1 problem while loading' : `${warnings.length} problems while loading`}</summary>
-            <ul>{warnings.map((problem) => <li key={problem}>{problem}</li>)}</ul>
+          <details class={`problems ${isBlank ? 'central' : ''}`} open={isBlank || problems.some((problem) => !problem.startsWith('Missing'))}>
+            <summary>{isBlank ? 'Nothing to show' : warnings.length === 1 ? '1 problem while loading' : `${warnings.length} problems while loading`}</summary>
+            <ul>{warnings.map((problem) => {
+              const [text, ...detail] = problem.split('\n');
+              return <li key={problem}>{text}{detail.length > 0 && <small>{detail.join(' ')}</small>}</li>;
+            })}</ul>
           </details>
         )}
         {dragging && <div class="drop">Drop to open</div>}
@@ -371,7 +376,8 @@ export function App() {
         <div class="choice tabs" role="group" aria-label="Panel">
           <button type="button" aria-pressed={tab === 'tree'} onClick={() => { setTab('tree'); }}>Tree</button>
           <button type="button" aria-pressed={tab === 'findings'} onClick={() => { setTab('findings'); }}>
-            Findings{found !== undefined ? ` (${found})` : validation.state === 'running' ? ', checking' : ''}
+            {validation.state === 'done' ? tabLabel(validation.report.findings.length, coverage(validation.report, validation.checked.files.length))
+              : validation.state === 'failed' ? 'Findings: not checked' : validation.state === 'running' ? 'Findings, checking' : 'Findings'}
           </button>
         </div>
         {tab === 'tree' && (
@@ -483,7 +489,7 @@ function stopIfUnfinished(view: KeptView, path: string, file: File | undefined, 
   const state = file ? `${file.size} ${file.lastModified}` : 'missing';
   if (view.failed.get(path) === state) return;
   view.failed.set(path, state);
-  throw new Error(`${path} could be read before and cannot be read now. The export is probably still writing it. Press Reload when it is done. ${reason}`);
+  throw new Error(`${path} could be read before and cannot be read now. The export is probably still writing it. Press Reload when it is done.\n${reason}`);
 }
 
 /** The kn5 files the layouts use, in the order of the command line. */

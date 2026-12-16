@@ -65,6 +65,19 @@ for (const theme of ['light', 'dark'] as const) {
   });
 }
 
+test('the focus ring shows on a checked box, which has the same colour inside', async ({ page, isMobile }) => {
+  test.skip(isMobile);
+  await page.goto('/');
+  await page.locator('.welcome input[accept=".kn5"]').setInputFiles(SAMPLE);
+  await page.getByRole('button', { name: 'Fly', exact: true }).focus();
+  await page.keyboard.press('Tab');
+  const box = page.getByRole('checkbox', { name: 'Physical' });
+  await expect(box).toBeFocused();
+  await expect(box).toBeChecked();
+  await expect(box).toHaveCSS('outline-style', 'solid');
+  await expect(box).toHaveCSS('outline-offset', '2px');
+});
+
 test('phone: every control fits and is large enough to touch', async ({ page, isMobile }) => {
   test.skip(!isMobile);
   for (const width of [412, 360]) {

@@ -48,5 +48,10 @@ test('a broken file says where it broke', async ({ page }) => {
   await page.goto('/');
   const buffer = readFileSync(SAMPLE).subarray(0, 1200);
   await page.locator('.welcome input[accept=".kn5"]').setInputFiles({ name: 'cut.kn5', mimeType: 'application/octet-stream', buffer });
-  await expect(page.locator('.problems')).toContainText(/cut\.kn5: .* at byte \d+ while reading node /);
+  // In the middle of the empty view, and nowhere as a result of zero.
+  await expect(page.locator('.problems.central')).toContainText('cut.kn5 is damaged or cut short. It is not shown and not checked. Export it again.');
+  await expect(page.locator('.problems small')).toContainText(/at byte \d+ while reading node /);
+  await page.getByRole('button', { name: 'Findings: not checked', exact: true }).click();
+  await expect(page.locator('.findings')).toContainText('Not checked: no rule could run.');
+  await expect(page.getByRole('button', { name: 'Copy report' })).toHaveCount(0);
 });

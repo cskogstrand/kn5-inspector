@@ -1,4 +1,4 @@
-import type { Kn5Scene } from '@kn5-inspector/kn5-parser';
+import { Kn5ParseError, type Kn5ErrorCode, type Kn5Scene } from '@kn5-inspector/kn5-parser';
 import type { TrackFolder } from '@kn5-inspector/track-folder';
 import type { Report } from '@kn5-inspector/validator';
 import { readError, type TrackInput } from './input.ts';
@@ -14,7 +14,7 @@ export type Response =
   | { type: 'validating'; path?: string }
   | { type: 'report'; report: Report }
   /** `of` is the path for a load. */
-  | { type: 'error'; of: string | { request: 'open' | 'validate' }; message: string };
+  | { type: 'error'; of: string | { request: 'open' | 'validate' }; message: string; code?: Kn5ErrorCode };
 
 const files = new Map<string, File>();
 /** Every parsed kn5, with positions and indices, so `validateTrack` can run here without parsing again. */
@@ -71,7 +71,7 @@ async function handle(request: Request): Promise<void> {
     // The client asks for each path once, so normals and UVs are still here.
     post({ type: 'scene', path, scene }, splitForViewer(scene));
   } catch (error) {
-    post({ type: 'error', of: request.type === 'load' ? request.path : { request: request.type }, message: readError(error) });
+    post({ type: 'error', of: request.type === 'load' ? request.path : { request: request.type }, message: readError(error), ...(error instanceof Kn5ParseError && { code: error.code }) });
   }
 }
 

@@ -1,6 +1,6 @@
-import { countBySeverity, formatAgent, formatJson, formatMarkdown, RULES, type Checked, type Finding, type Report, type Severity } from '@kn5-inspector/validator';
+import { countBySeverity, formatAgent, formatJson, formatMarkdown, type Checked, type Finding, type Report, type Severity } from '@kn5-inspector/validator';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { groupFindings, type RuleGroup } from './findings.ts';
+import { coverage, groupFindings, type RuleGroup } from './findings.ts';
 
 /** What validation is doing. `path` is the file it reads, or absent while the rules run. */
 export type Validation = { state: 'waiting' } | { state: 'running'; path: string | undefined } | { state: 'failed'; message: string } | { state: 'done'; report: Report; checked: Checked };
@@ -23,7 +23,7 @@ export function Findings({ validation, current, onJump, hidden }: {
         {validation.state === 'waiting' && <p>The track is checked as soon as it is shown.</p>}
         {validation.state === 'running' && <p>{validation.path === undefined ? 'Running the rules' : `Reading ${validation.path} to check every layout`}</p>}
         {validation.state === 'failed' && <p class="bad">The check stopped, so nothing is known about this track. {validation.message}</p>}
-        {report && <p>{summarize(report)}</p>}
+        {validation.state === 'done' && <p>{summarize(validation.report, coverage(validation.report, validation.checked.files.length))}</p>}
       </div>
       {validation.state === 'running' && <progress aria-label="Checking the track" />}
       {report && (
@@ -32,7 +32,8 @@ export function Findings({ validation, current, onJump, hidden }: {
           <button type="button" onClick={() => { save(`${report.target}-findings.md`, 'text/markdown', formatMarkdown(report)); }}>Export Markdown</button>
         </div>
       )}
-      {validation.state === 'done' && <AgentReport key={validation.checked.time.getTime()} {...validation} />}
+      {/* Without a rule that ran it would say that there is nothing to fix. */}
+      {validation.state === 'done' && coverage(validation.report, validation.checked.files.length) !== 'nothing' && <AgentReport key={validation.checked.time.getTime()} {...validation} />}
       {report && report.skipped.length > 0 && (
         <details class="skipped" open={report.skipped.some(({ reason }) => reason.includes('could not be read'))}>
           <summary>Some rules did not run</summary>
@@ -80,12 +81,12 @@ function AgentReport({ report, checked }: { report: Report; checked: Checked }) 
   );
 }
 
-function summarize({ findings, skipped, layouts }: Report): string {
-  if (skipped.some(({ ruleIds }) => ruleIds.length === RULES.length) && findings.length === 0) return 'No rule could run.';
+function summarize({ findings, layouts }: Report, covered: ReturnType<typeof coverage>): string {
+  if (covered === 'nothing') return 'Not checked: no rule could run.';
   const scope = layouts.length > 1 ? ` in ${layouts.length} layouts` : '';
-  if (findings.length === 0) return skipped.length > 0 ? `No findings${scope} from the rules that ran.` : `No findings${scope}. Every rule ran.`;
+  if (findings.length === 0) return covered === 'part' ? `No findings${scope} from the rules that ran. The check is incomplete.` : `No findings${scope}. Every rule ran.`;
   const { error, warning, info } = countBySeverity(findings);
-  return `${error} ${error === 1 ? 'error' : 'errors'}, ${warning} ${warning === 1 ? 'warning' : 'warnings'} and ${info} info${scope}`;
+  return `${error} ${error === 1 ? 'error' : 'errors'}, ${warning} ${warning === 1 ? 'warning' : 'warnings'} and ${info} info${scope}${covered === 'part' ? '. The check is incomplete.' : ''}`;
 }
 
 function Rule({ rule: { ruleId, title, source, count, blocks }, current, onJump }: { rule: RuleGroup; current: Finding | undefined; onJump: (finding: Finding) => void }) {
@@ -94,7 +95,7 @@ function Rule({ rule: { ruleId, title, source, count, blocks }, current, onJump 
       <summary><b>{ruleId}</b> <Message text={title} /> <span class="count">{count}</span></summary>
       {blocks.map(({ explanation, where, findings }) => (
         <div key={`${explanation ?? ''}\n${where}`}>
-          {explanation !== undefined && <p>{explanation}</p>}
+          {explanation !== undefined && <p><Message text={explanation} /></p>}
           {where !== '' && <p class="where">{where}</p>}
           <ul>
             {findings.map((finding, i) => (

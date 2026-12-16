@@ -6,6 +6,17 @@ export type Block = { explanation: string | undefined; where: string; findings: 
 export type RuleGroup = { ruleId: string; title: string; source: string; count: number; blocks: Block[] };
 export type SeverityGroup = { severity: Severity; count: number; rules: RuleGroup[] };
 
+/** Whether a report without findings means anything. A file that could not be read skips every rule when it was opened by itself. */
+export function coverage({ skipped }: Pick<Report, 'skipped'>, fileCount: number): 'nothing' | 'part' | 'all' {
+  const unchecked = skipped.filter(({ ruleIds }) => ruleIds.length === RULES.length).length;
+  return skipped.length === 0 ? 'all' : unchecked > 0 && unchecked >= fileCount ? 'nothing' : 'part';
+}
+
+/** For the tab, which is what people see first. A plain 0 would read as a pass. */
+export function tabLabel(findings: number, covered: ReturnType<typeof coverage>): string {
+  return covered === 'nothing' ? 'Findings: not checked' : `Findings (${findings})${covered === 'part' ? ', incomplete' : ''}`;
+}
+
 /** Severity, then rule, then what is shared, so many alike take one heading. Keeps the order of the report. */
 export function groupFindings({ findings, layouts: all }: Pick<Report, 'findings' | 'layouts'>): SeverityGroup[] {
   const groups: SeverityGroup[] = [];

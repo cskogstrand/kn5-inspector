@@ -1,7 +1,7 @@
 import { scene } from '@kn5-inspector/test-fixtures';
-import type { Finding } from '@kn5-inspector/validator';
+import { RULES, type Finding } from '@kn5-inspector/validator';
 import { expect, test } from 'vitest';
-import { groupFindings, layoutFor, reveal, rowsFor } from '../src/findings.ts';
+import { coverage, groupFindings, layoutFor, reveal, rowsFor, tabLabel } from '../src/findings.ts';
 import { buildRows, isShown, type Filter } from '../src/rows.ts';
 
 const finding = (change: Partial<Finding>): Finding => ({ ruleId: 'R14', severity: 'warning', message: 'm', source: 's', layouts: ['', 'b'], ...change });
@@ -46,4 +46,13 @@ test('what is jumped to is shown, whatever hides it, and nothing else is', () =>
   expect(isShown(roof, hiding)).toBe(false);
   expect(isShown(roof, reveal(hiding, [roof]))).toBe(true);
   expect(isShown(holder, reveal(hiding, [roof]))).toBe(false);
+});
+
+test('a file that was not checked never reads as a pass', () => {
+  const all = RULES.map(({ id }) => id);
+  const broken = { ruleIds: all, reason: 'x' }, some = { ruleIds: ['R01'], reason: 'y' };
+  expect([coverage({ skipped: [] }, 1), coverage({ skipped: [some] }, 1), coverage({ skipped: [broken] }, 1)]).toEqual(['all', 'part', 'nothing']);
+  // One of two loose files is broken, and the other was checked.
+  expect(coverage({ skipped: [broken, some] }, 2)).toBe('part');
+  expect([tabLabel(0, 'all'), tabLabel(0, 'part'), tabLabel(0, 'nothing')]).toEqual(['Findings (0)', 'Findings (0), incomplete', 'Findings: not checked']);
 });

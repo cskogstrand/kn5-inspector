@@ -100,7 +100,7 @@ test('an export that is not done gives a message and no half track, and the view
   await expect(page.locator('.stage')).toHaveAttribute('data-state', 'empty');
   await reload(page);
   await ready(page);
-  await expect(page.locator('.problems')).toContainText('roof.kn5:');
+  await expect(page.locator('.problems')).toContainText('roof.kn5 is damaged or cut short.');
 
   rmSync(folder, { recursive: true });
   await reload(page);
