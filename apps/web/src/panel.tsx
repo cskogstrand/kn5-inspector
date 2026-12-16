@@ -12,8 +12,8 @@ const NAMES: Record<Severity, [string, string]> = { error: ['Error', 'Errors'], 
 const MANY = 5;
 
 /** Stays in the page during a reload, so what was open and how far it was scrolled can be put back. */
-export function Findings({ validation, comparison, current, isKept, onJump, hidden }: {
-  validation: Validation; comparison: Comparison | undefined; current: Finding | undefined; /** From before a reload, so the list stays where it was. */ isKept: boolean; onJump: (finding: Finding) => void; hidden: boolean;
+export function Findings({ validation, comparison, current, isKept, isOnItsWay, onJump, hidden }: {
+  validation: Validation; comparison: Comparison | undefined; current: Finding | undefined; /** From before a reload, so the list stays where it was. */ isKept: boolean; /** Its object is not selected yet, so the facts about it are still to come. */ isOnItsWay: boolean; onJump: (finding: Finding) => void; hidden: boolean;
 }) {
   const report = validation.state === 'done' ? validation.report : undefined;
   const groups = useMemo(() => report ? groupFindings(report) : [], [report]);
@@ -50,7 +50,7 @@ export function Findings({ validation, comparison, current, isKept, onJump, hidd
     // The facts about the node take the lower part of the panel, and would cover what was clicked.
     if (!isKept || before?.isSeen) box.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
     if (current) place.current = measure();
-  }, [current]);
+  }, [current, isOnItsWay]);
   return (
     <section ref={box} class="findings" aria-label="Findings" hidden={hidden} onScroll={(event) => {
       if (!report) return;

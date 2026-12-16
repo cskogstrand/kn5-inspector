@@ -454,7 +454,7 @@ export function App() {
               onSelect={choose} onToggle={(row) => { setOpen(toggled(open, row)); }} onToggleHidden={toggleHidden} />
           </>
         )}
-        <Findings key={source?.name} validation={validation} comparison={comparison} current={aimed ?? jump?.finding} isKept={jump?.stay ?? false} onJump={(finding) => { void jumpTo(finding); }} hidden={tab !== 'findings'} />
+        <Findings key={source?.name} validation={validation} comparison={comparison} current={aimed ?? jump?.finding} isKept={jump?.stay ?? false} isOnItsWay={aimed !== undefined} onJump={(finding) => { void jumpTo(finding); }} hidden={tab !== 'findings'} />
         {selected && <Details key={String(isCompact)} row={selected} surfaces={surfaces} canFold={isCompact} onClose={() => { select(undefined); }} />}
       </aside>
     </div>
