@@ -10,8 +10,8 @@ One lead session orchestrates. Each step below runs in its own session.
 | 1 Parser | Root config, `packages/kn5-parser`, `packages/test-fixtures`, `apps/cli` (`dump` only), `fixtures/`, `docs/decisions.md` | – | Done |
 | 1b Rule research | `docs/rules-research.md` | – | Done |
 | 2 Validator + CLI | `packages/track-folder`, `packages/validator`, `apps/cli` | 1, 1b | Done |
-| 3 Viewer | `apps/web` | 2 | Started |
-| 4 Validation panel | `apps/web` | 3 | Waiting |
+| 3 Viewer | `apps/web` | 2 | Done |
+| 4 Validation panel | `apps/web` | 3 | Started |
 | 5 Polish (optional) | `apps/web` | 4 | Christer decides |
 
 Steps 1 and 1b run in parallel because they share no files. The rest run in order, as the spec requires.
@@ -50,6 +50,12 @@ the spec's rule table**. In addition:
 - No axis or UV conversion; see [decisions.md](decisions.md).
 - UI text is in English.
 - Findings panel, colour by surface and export belong to step 4.
+
+## Decisions for step 4
+
+- The panel shows the same findings as the CLI for the same folder: all layouts, not only the one on screen.
+- The chosen layout is shown first. Remaining files are loaded and validated in the background.
+- Clicking a finding in another layout switches layout before it jumps.
 
 ## Toolchain
 
