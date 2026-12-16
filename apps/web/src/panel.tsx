@@ -57,7 +57,7 @@ export function Findings({ validation, comparison, current, isKept, onJump, hidd
         <div class="steps">
           <button type="button" disabled={at === 0} onClick={() => { step(-1); }}>Previous <kbd>P</kbd></button>
           <button type="button" disabled={at === steps.length - 1} onClick={() => { step(1); }}>Next <kbd>N</kbd></button>
-          <span role="status">{at >= 0 ? `${at + 1} of ${steps.length}` : steps.length} with an object</span>
+          <span role="status">{at >= 0 ? `${at + 1} of ${steps.length}` : `${steps.length} with an object`}</span>
         </div>
       )}
       {comparison && comparison.fixed.length > 0 && <Gone title="Fixed" findings={comparison.fixed} />}
@@ -168,7 +168,7 @@ function Rule({ rule, current, fresh, onJump, isOpen, onToggle }: RuleProps) {
   );
   return (
     <details class="rule" {...folding()}>
-      <summary><b>{ruleId}</b> <Message text={title} /> <span class="count">{count}{problems.length > 1 && problems.length < count && ` in ${problems.length} problems`}</span>{added(problems.flatMap(({ items }) => items))}</summary>
+      <summary><b>{ruleId}</b> <span><Message text={title} /></span> <span class="count">{count}{problems.length > 1 && problems.length < count && ` in ${problems.length} problems`}</span>{added(problems.flatMap(({ items }) => items))}</summary>
       {explanation !== undefined && <p><Message text={explanation} /></p>}
       {where !== '' && <p class="where">{where}</p>}
       <details class="fix">
@@ -187,7 +187,7 @@ function Rule({ rule, current, fresh, onJump, isOpen, onToggle }: RuleProps) {
           {problem.where !== '' && <p class="where">{problem.where}</p>}
           {problem.heading === undefined ? list(problem) : (
             <details {...folding(problem)}>
-              <summary><Message text={problem.heading} /> <span class="count">{problem.items.length}</span>{added(problem.items)}</summary>
+              <summary><span><Message text={problem.heading} /></span> <span class="count">{problem.items.length}</span>{added(problem.items)}</summary>
               {list(problem)}
             </details>
           )}

@@ -212,6 +212,7 @@ input[type="search"] { margin: 8px 10px; padding: 6px 9px; }
 .rule { border-top: 1px solid var(--line); padding: 7px 0; }
 .rule[open] > summary { margin-bottom: 6px; }
 .rule .count { color: var(--quiet); }
+.rule summary b, .rule summary .new { flex: none; }
 .rule > summary { position: sticky; top: 38px; z-index: 1; padding: 3px 0; background: var(--paper); }
 .rule .cause + .cause { margin-top: 4px; }
 .cause > details > ul { margin-left: 14px; }
@@ -292,7 +293,8 @@ kbd { margin-left: 3px; padding: 0 4px; border: 1px solid var(--edge); border-ra
   .legend li button { min-width: 48px; }
   .legend ul { gap: 0; }
 }
-@media (max-width: 760px) {
+/* Also in `media.ts`. */
+@media (max-width: 760px), (max-height: 500px) {
   .app { grid: "header" auto "toolbar" auto "main" minmax(0, 1fr) "aside" 44dvh / minmax(0, 1fr); }
   .app.no-panel { grid-template-rows: auto auto minmax(0, 1fr) 0; }
   .app.empty { grid: "header toolbar" auto "main main" minmax(0, 1fr) / auto minmax(0, 1fr); }
@@ -311,6 +313,21 @@ kbd { margin-left: 3px; padding: 0 4px; border: 1px solid var(--edge); border-ra
   .view .checks { display: grid; gap: 0; }
   .view .button { flex: 1; justify-content: center; }
   aside { border-right: 0; border-top: 1px solid var(--line); }
-  .details { max-height: 40%; }
+  .details { max-height: 60%; padding: 5px 10px; }
+  .details .head { align-items: center; margin: 0; }
+  .details h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .details dl { margin: 6px 0; }
+  .rule > summary { position: static; }
+  .rule li { scroll-margin-top: 60px; }
+  .view:popover-open { max-height: calc(100dvh - 118px); overflow: auto; }
   .welcome { padding: 24px; }
+}
+/* Low and wide, such as 200% zoom or a phone on its side: the panel goes beside the 3D view, with all of the height. */
+@media (max-height: 500px) and (min-width: 620px) {
+  .app { grid: "header toolbar" auto "aside main" minmax(0, 1fr) / 320px minmax(0, 1fr); }
+  .app.no-panel { grid: "header toolbar" auto "main main" minmax(0, 1fr) / 320px minmax(0, 1fr); }
+  .app.empty { grid: "header toolbar" auto "main main" minmax(0, 1fr) / auto minmax(0, 1fr); }
+  aside { border-top: 0; border-right: 1px solid var(--line); }
+  header select { max-width: 92px; }
+  .view:popover-open { inset-block-start: 56px; max-height: calc(100dvh - 66px); }
 }

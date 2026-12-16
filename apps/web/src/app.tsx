@@ -9,6 +9,7 @@ import { coverage, layoutFor, reveal, rowsFor, tabLabel } from './findings.ts';
 import { fromDrop, fromHandles, fromPicker, readError, type TrackInput } from './input.ts';
 import { useShortcuts } from './keys.ts';
 import { Legend } from './legend.tsx';
+import { COMPACT, useMedia } from './media.ts';
 import { Findings, type Validation } from './panel.tsx';
 import { buildRows, listRows, type Filter, type Row } from './rows.ts';
 import { textureSource } from './textures.ts';
@@ -58,7 +59,7 @@ export function App() {
   const [mustPick, setMustPick] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [theme, setTheme] = useState(() => readTheme());
-  const isNarrow = useMedia('(max-width: 760px)');
+  const isCompact = useMedia(COMPACT);
   const isSystemDark = useMedia('(prefers-color-scheme: dark)');
   const [showPanel, setShowPanel] = useState(true);
   const [tab, setTab] = useState<'tree' | 'findings'>('tree');
@@ -333,8 +334,8 @@ export function App() {
 
       <div class="bar">
         <Choice label="Colours" options={MODES} value={mode} onChange={setMode} />
-        {isNarrow && <button type="button" popovertarget="view">View</button>}
-        <div class="view" id="view" popover={isNarrow ? 'auto' : undefined}>
+        {isCompact && <button type="button" popovertarget="view">View</button>}
+        <div class="view" id="view" popover={isCompact ? 'auto' : undefined}>
           <Choice label="Camera" options={CAMERAS} value={camera} onChange={setCamera} />
           {!isEmpty && <button type="button" onClick={showAll}>Whole track <kbd>H</kbd></button>}
           <div class="checks" role="group" aria-label="Show">
@@ -428,7 +429,7 @@ export function App() {
           </>
         )}
         <Findings key={source?.name} validation={validation} comparison={comparison} current={jump?.finding} isKept={jump?.stay ?? false} onJump={(finding) => { void jumpTo(finding); }} hidden={tab !== 'findings'} />
-        {selected && <Details row={selected} surfaces={surfaces} onClose={() => { select(undefined); }} />}
+        {selected && <Details key={String(isCompact)} row={selected} surfaces={surfaces} canFold={isCompact} onClose={() => { select(undefined); }} />}
       </aside>
     </div>
   );
@@ -450,17 +451,6 @@ function startSession(
 }
 function problemsOf(current: TrackSession, session: Ref<TrackSession>, setProblems: (update: (before: string[]) => string[]) => void) {
   return (problem: string) => { if (session.current === current) setProblems((before) => before.includes(problem) ? before : [...before, problem]); };
-}
-
-function useMedia(query: string): boolean {
-  const [matches, setMatches] = useState(() => matchMedia(query).matches);
-  useEffect(() => {
-    const media = matchMedia(query);
-    const update = () => { setMatches(media.matches); };
-    media.addEventListener('change', update);
-    return () => { media.removeEventListener('change', update); };
-  }, [query]);
-  return matches;
 }
 
 type Handles = (FileSystemDirectoryHandle | FileSystemFileHandle)[];

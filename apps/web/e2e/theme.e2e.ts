@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { twoLayouts, writeFolder } from './helpers.ts';
 
 const SAMPLE = join(import.meta.dirname, '../../../fixtures/blender-sample.kn5');
 const PAPER = { light: 'rgb(242, 245, 244)', dark: 'rgb(23, 29, 27)' };
@@ -101,5 +102,24 @@ test('phone: every control fits and is large enough to touch', async ({ page, is
     await checkSizes('#view');
     await page.keyboard.press('Escape');
     await expect(page.getByLabel('LOD as in game')).toBeHidden();
+  }
+});
+
+test('the list of findings keeps most of the panel on a phone and at 200% zoom', async ({ page }, info) => {
+  await page.setViewportSize({ width: 720, height: 450 });
+  await page.goto('/');
+  await page.locator('.welcome input').first().setInputFiles(writeFolder(info, 'Two', twoLayouts()));
+  await page.getByRole('button', { name: /^Findings \(/ }).click();
+  for (const [width, height, least] of [[720, 450, 270], [844, 390, 200], [390, 844, 240]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('n');
+    await expect(page.locator('.details h2')).toBeVisible();
+    await expect(page.locator('.details dl')).toBeHidden();
+    await expect.poll(async () => (await page.locator('.findings').boundingBox())?.height).toBeGreaterThan(least);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.getByRole('button', { name: 'Details', exact: true }).click();
+    await expect(page.locator('.details dl')).toBeVisible();
+    await page.getByRole('button', { name: 'Details', exact: true }).click();
   }
 });

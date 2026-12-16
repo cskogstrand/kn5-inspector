@@ -92,7 +92,7 @@ test('steps through the findings with keys and buttons, and back to the whole tr
   await expect(rule.locator('.fix')).toContainText('Fixed when');
 
   await page.getByRole('button', { name: /^Next/ }).click();
-  await expect(at).toHaveText(/^1 of \d+ with/);
+  await expect(at).toHaveText(/^1 of \d+$/);
   const first = await current.innerText();
   await expect(page.getByRole('button', { name: /^Previous/ })).toBeDisabled();
   for (let i = 2; i <= 4; i++) {

@@ -1,5 +1,6 @@
 import type { Surface } from '@kn5-inspector/track-folder';
 import { useMemo } from 'preact/hooks';
+import { COMPACT } from './media.ts';
 import type { Row } from './rows.ts';
 import { onlyKind, SURFACE_STYLES, surfaceLegend, type SurfaceKind } from './surfaces.ts';
 
@@ -11,7 +12,7 @@ export function Legend({ rows, surfaces, isFolder, off, onToggle, onOnly }: {
   const lines = useMemo(() => surfaceLegend(rows, surfaces), [rows, surfaces]);
   const only = onlyKind(off);
   return (
-    <details class="legend" open={!matchMedia('(max-width: 760px)').matches}>
+    <details class="legend" open={!matchMedia(COMPACT).matches}>
       <summary>Colours, and what is shown</summary>
       <ul>
         {lines.map(({ kind, count, undrawn, keys }) => {
