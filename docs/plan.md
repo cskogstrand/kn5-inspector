@@ -14,7 +14,8 @@ One lead session orchestrates. Each step below runs in its own session.
 | 4 Validation panel | `apps/web` | 3 | Done |
 | 4b UI pass and dark mode | `apps/web` | 4 | Done |
 | 5 Reload, surface filter, agent report | `apps/web`, `apps/cli`, `packages/validator` | 4b | Done |
-| 6 Final critique | Report only, then agreed fixes in `apps/web` | 5 | Started |
+| 6 Final critique | Report only | 5 | Done |
+| 7 Critique fixes | `apps/web`, `packages/validator` | 6 | Started |
 
 Steps 1 and 1b run in parallel because they share no files. The rest run in order, as the spec requires.
 A step is done when the spec's acceptance criteria for that phase are met and the lead has checked the result.
@@ -72,6 +73,14 @@ the spec's rule table**. In addition:
 - **4b:** go through the whole web UI with the `ui-ux-pro-max:ui-ux-pro-max` skill. Dark mode follows the system and can be
   switched by hand; the choice is remembered. It covers the 3D view too: background, markers, labels, selection and surface colours.
 - **6:** last of all, run `/impeccable critique` on the finished app in a fresh session that did not build it.
+
+## Decisions for step 7
+
+The critique scored the app 25/40 with no blockers. Christer chose to fix all P1 and P2 problems:
+
+- **Findings panel** groups repeated findings into problems like the agent report, and shows how to fix each rule.
+- **Jumps** keep the current view mode, but mark the mesh clearly in all of them.
+- **After a reload** the app says what is fixed, new and unchanged. There is no way to mark a finding as accepted.
 
 ## Toolchain
 
