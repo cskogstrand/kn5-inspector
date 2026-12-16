@@ -80,6 +80,22 @@ test('shows and exports what the command line finds, and jumps to another layout
   expect(errors).toEqual([]);
 });
 
+test('no key press is lost while the next finding is in another layout', async ({ page }, info) => {
+  await open(page, writeFolder(info, 'Two', {
+    ...twoLayouts(), 'roof.kn5': ['1FOO_a', '1FOO_b', '1FOO_c'].reduce((to, name) => to.mesh(name, quad(0.02, 60)), objects(scene())).write(),
+  }));
+  await expect(page.locator('.steps [role=status]')).toHaveText(/^\d+ with an object$/);
+  // Faster than a layout can be shown.
+  await page.evaluate(async () => {
+    for (let i = 0; i < 3; i++) {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'n' }));
+      await new Promise((resolve) => { setTimeout(resolve, 0); });
+    }
+  });
+  await expect(page.locator('.steps [role=status]')).toHaveText(/^3 of/);
+  await expect(page.locator('.details h2')).toHaveText(await page.locator('[aria-current=true] code').last().innerText());
+});
+
 test('steps through the findings with keys and buttons, and back to the whole track', async ({ page, isMobile }, info) => {
   await open(page, writeFolder(info, 'Two', { ...twoLayouts(), 'road.kn5': ['1FOO_a', '1FOO_b', '1FOO_c', '1FOO_d', '1FOO_e', '1FOO_f'].reduce((to, name) => to.mesh(name, quad(0.02, 60)), ground(scene())).write() }));
   const current = page.locator('[aria-current=true]');

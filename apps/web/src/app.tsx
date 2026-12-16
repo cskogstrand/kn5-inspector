@@ -130,6 +130,10 @@ export function App() {
       setKindsOff(new Set());
     }
     const view = kept.current;
+    document.querySelector<HTMLElement>(':popover-open')?.hidePopover();
+    // A closed session may never answer, and the next jump must not wait for it.
+    aim.current = undefined;
+    setAimed(undefined);
     setSource(input);
     setMustPick(false);
     session.current?.close();
@@ -272,19 +276,36 @@ export function App() {
     setFilter((before) => before.revealed.size > 0 ? reveal(before, []) : before);
   }
 
+  /** The finding asked for last, until it is on screen. */
+  const aim = useRef<Finding>(undefined);
+  const [aimed, setAimed] = useState<Finding>();
   async function jumpTo(finding: Finding): Promise<void> {
-    if (!opened || progress) return;
+    const isOnItsWay = aim.current !== undefined;
+    if (!opened || (progress && !isOnItsWay)) return;
     setTab('findings');
-    const id = layoutFor(finding, layoutId);
-    const inLayout = id === layoutId ? rows : await showLayout(opened, id);
-    const found = inLayout ? rowsFor(finding, inLayout) : [];
+    setAimed(finding);
+    aim.current = finding;
+    if (isOnItsWay) return;
+    let id = layoutId;
+    let inLayout: Row[] | undefined = rows;
+    // Another finding can be asked for while a layout is on its way in. The last one counts.
+    for (let next: Finding | undefined; inLayout && next !== aim.current;) {
+      next = aim.current;
+      const wanted = layoutFor(next, id);
+      if (wanted !== id) inLayout = await showLayout(opened, wanted);
+      id = wanted;
+    }
+    const target = aim.current;
+    aim.current = undefined;
+    setAimed(undefined);
+    const found = inLayout ? rowsFor(target, inLayout) : [];
     const [first] = found;
     if (!first) return;
     select(first);
     setQuery('');
     setOpen((before) => withAncestors(before, first));
     setFilter((before) => reveal(before, found));
-    setJump({ finding, rows: found });
+    setJump({ finding: target, rows: found });
   }
 
   const showAll = () => { if (rows.length > 0) viewer.current?.showAll(); };
@@ -428,7 +449,7 @@ export function App() {
               onSelect={choose} onToggle={(row) => { setOpen(toggled(open, row)); }} onToggleHidden={toggleHidden} />
           </>
         )}
-        <Findings key={source?.name} validation={validation} comparison={comparison} current={jump?.finding} isKept={jump?.stay ?? false} onJump={(finding) => { void jumpTo(finding); }} hidden={tab !== 'findings'} />
+        <Findings key={source?.name} validation={validation} comparison={comparison} current={aimed ?? jump?.finding} isKept={jump?.stay ?? false} onJump={(finding) => { void jumpTo(finding); }} hidden={tab !== 'findings'} />
         {selected && <Details key={String(isCompact)} row={selected} surfaces={surfaces} canFold={isCompact} onClose={() => { select(undefined); }} />}
       </aside>
     </div>
