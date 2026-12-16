@@ -7,9 +7,9 @@ One lead session orchestrates. Each step below runs in its own session.
 
 | Step | Owns | Depends on | Status |
 | --- | --- | --- | --- |
-| 1 Parser | Root config, `packages/kn5-parser`, `packages/test-fixtures`, `apps/cli` (`dump` only), `fixtures/`, `docs/decisions.md` | – | Started |
-| 1b Rule research | `docs/rules-research.md` | – | Started |
-| 2 Validator + CLI | `packages/track-folder`, `packages/validator`, `apps/cli` | 1, 1b | Waiting |
+| 1 Parser | Root config, `packages/kn5-parser`, `packages/test-fixtures`, `apps/cli` (`dump` only), `fixtures/`, `docs/decisions.md` | – | Done |
+| 1b Rule research | `docs/rules-research.md` | – | Done |
+| 2 Validator + CLI | `packages/track-folder`, `packages/validator`, `apps/cli` | 1, 1b | Started |
 | 3 Viewer | `apps/web` | 2 | Waiting |
 | 4 Validation panel | `apps/web` | 3 | Waiting |
 | 5 Polish (optional) | `apps/web` | 4 | Christer decides |
@@ -25,14 +25,26 @@ The track at `~/privateprojects/ac-track-rudskogen-gatebil/Rudskogen` changes th
   `spawn_*.kn5` per layout, so validating a single file would report false R01 errors. Phase 2 validates each layout as one
   merged scene.
 - **`models*.ini` format:** `[MODEL_n]` sections with `FILE`, `POSITION=x,y,z` and `ROTATION=x,y,z`. All inspected
-  values are zero, so rotation order and units are unconfirmed (step 1b).
+  values are zero. See rules-research.md for rotation order and units.
 - **Layout data** is in `<layout>/data/surfaces.ini` and `ui/<layout>/ui_track.json`.
 - **Size:** the main file is 674 MB, above the spec's 300 MB target and 500 MB UI example. Measure against this file.
 - **R20** must accept several kn5 files: the main file is not named after the folder here.
 
+## Decisions for step 2
+
+[rules-research.md](rules-research.md) corrects many rules in the spec. Where they differ, **its proposed changes win over
+the spec's rule table**. In addition:
+
+- **R13 and R14 are Warnings** (lead's default, Christer may change them). The track loads, but the mesh gets wrong physics.
+- **R19 is a finding**, not a parse error.
+- **R16** also reports indices outside the vertex list.
+- The research's "Candidate new rules" are out of scope until Christer asks for them.
+- Predictions about the game come from decompilation notes and are untested in AC. Finding messages must not claim more.
+- rustyAC is GPL-3.0: use the facts, never copy code.
+
 ## Toolchain
 
-- pnpm through `corepack pnpm` (pnpm is not on PATH). Pin it in `packageManager`.
+- pnpm through `corepack pnpm` (pnpm is not on PATH), pinned in `packageManager`.
 - TypeScript 6.0.x: `typescript-eslint` 8.76 requires `<6.1.0`, so TypeScript 7 is out for now.
 
 ## Working rules for every session
