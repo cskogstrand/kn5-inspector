@@ -4,10 +4,12 @@ import { basename, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { parseKn5, type Kn5Node, type Kn5Scene } from '@kn5-inspector/kn5-parser';
 import { readTrackFolder, type TrackFiles } from '@kn5-inspector/track-folder';
-import { countBySeverity, formatJson, formatMarkdown, validateFile, validateTrack, type Report } from '@kn5-inspector/validator';
+import { countBySeverity, formatAgent, formatJson, formatMarkdown, validateFile, validateTrack, type Checked, type Report } from '@kn5-inspector/validator';
 
-const USAGE = `Usage: kn5-inspect <file.kn5 | track folder> [--json]
+const USAGE = `Usage: kn5-inspect <file.kn5 | track folder> [--json | --agent]
        kn5-inspect dump <file.kn5>
+
+--agent prints a report to paste into an AI agent that works on the track.
 
 Exit code: 0 no errors, 1 at least one Error finding, 2 wrong usage or a file that could not be read.`;
 
@@ -56,8 +58,9 @@ function dump(path: string): void {
   console.log(JSON.stringify({ ...scene, root: summarize(scene.root) }, null, 2));
 }
 
-async function inspect(path: string): Promise<Report> {
-  if (!statSync(path).isDirectory()) return validateFile(basename(path), parse(path));
+async function inspect(path: string): Promise<{ report: Report; files: Checked['files'] }> {
+  const stats = statSync(path);
+  if (!stats.isDirectory()) return { report: validateFile(basename(path), parse(path)), files: [{ path: basename(path), size: stats.size }] };
   const files: TrackFiles = {
     name: basename(resolve(path)),
     paths: readdirSync(path, { recursive: true, encoding: 'utf8' }).map((name) => name.replaceAll('\\', '/')),
@@ -69,15 +72,16 @@ async function inspect(path: string): Promise<Report> {
   for (const { models } of track.layouts) {
     for (const { path: name } of models) if (name !== undefined && !scenes.has(name)) scenes.set(name, parse(join(path, name)));
   }
-  return validateTrack(track, scenes);
+  return { report: validateTrack(track, scenes), files: [...scenes.keys()].map((name) => ({ path: name, size: statSync(join(path, name)).size })) };
 }
 
 function readArguments() {
   try {
-    const { values, positionals } = parseArgs({ allowPositionals: true, options: { json: { type: 'boolean', default: false } } });
-    const isDump = positionals[0] === 'dump' && positionals.length === 2 && !values.json;
+    const { values, positionals } = parseArgs({ allowPositionals: true, options: { json: { type: 'boolean', default: false }, agent: { type: 'boolean', default: false } } });
+    if (values.json && values.agent) return undefined;
+    const isDump = positionals[0] === 'dump' && positionals.length === 2 && !values.json && !values.agent;
     const path = positionals[isDump ? 1 : 0];
-    return path === undefined || (!isDump && (positionals.length !== 1 || path === 'dump')) ? undefined : { isDump, path, json: values.json };
+    return path === undefined || (!isDump && (positionals.length !== 1 || path === 'dump')) ? undefined : { isDump, path, ...values };
   } catch {
     return undefined;
   }
@@ -92,8 +96,8 @@ if (!args) {
     if (args.isDump) {
       dump(args.path);
     } else {
-      const report = await inspect(args.path);
-      process.stdout.write(args.json ? `${formatJson(report)}\n` : formatMarkdown(report));
+      const { report, files } = await inspect(args.path);
+      process.stdout.write(args.agent ? formatAgent(report, { time: new Date(), files }) : args.json ? `${formatJson(report)}\n` : formatMarkdown(report));
       if (countBySeverity(report.findings).error > 0) process.exitCode = 1;
     }
   } catch (error) {

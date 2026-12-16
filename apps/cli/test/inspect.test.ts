@@ -48,12 +48,22 @@ test('a single kn5 says which rules were skipped', () => {
   expect(stdout).toContain('Not checked: R01, ');
 });
 
+test('--agent names the files and the rules, but no path on this computer', () => {
+  const path = track('agent');
+  const { status, stdout } = run(path, '--agent');
+  expect(status).toBe(0);
+  expect(stdout).toMatch(/^# Track check: `agent`\n/);
+  expect(stdout).toMatch(/`road\.kn5`, [\d,]+ bytes\n- File: `objects\.kn5`/);
+  expect(stdout).not.toContain(dir);
+  expect(run(join(path, 'road.kn5'), '--agent').stdout).toContain('PATH_TO_KN5_FILE --agent');
+});
+
 test('unreadable input and wrong usage give exit code 2 and nothing on stdout', () => {
   const path = track('broken');
   write('broken/objects.kn5', 'sc6969');
   expect(run(path)).toMatchObject({ status: 2, stdout: '', stderr: expect.stringMatching(/^\[kn5\]\[cli\] .*objects\.kn5: .* at byte 6 .*\n$/) });
   expect(run(join(dir, 'nowhere'))).toMatchObject({ status: 2, stdout: '' });
-  for (const args of [['dump'], ['a', 'b'], ['--nope', path], ['dump', 'a', '--json']]) {
+  for (const args of [['dump'], ['a', 'b'], ['--nope', path], ['dump', 'a', '--json'], ['dump', 'a', '--agent'], ['--json', '--agent', path]]) {
     expect(run(...args)).toMatchObject({ status: 2, stdout: '', stderr: expect.stringContaining('Usage:') });
   }
 });
