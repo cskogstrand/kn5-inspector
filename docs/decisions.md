@@ -40,7 +40,8 @@ three.js order, which its scene graph does by itself.
 the default for `DDSLoader` (compressed textures cannot be flipped), but PNG and JPEG through `TextureLoader` default to `true`
 and must be set to `false`. Use `RepeatWrapping`.
 
-The matrix and `flipY` defaults were checked with three.js itself; nothing has been rendered yet.
+**Confirmed on screen** (step 3, local track): signs such as `RUDSKOGEN`, `WÜRTH` and `POLARIS` are readable and not mirrored from
+both sides, and the grid arrows point along the straight towards `AC_TIME_0`.
 
 ## Parser behaviour
 
@@ -101,3 +102,30 @@ wrong for tracks with such transforms. The local track has none, so it cannot de
 **Checked on the local track** (16 December 2026, `rudskogen_motorsenter.kn5` of 674,375,055 bytes): 0 errors, 43 warnings, 4 info. A
 separate Python script on that repo's `kn5read.py` gives the same 18 two-key meshes, 25 roofed spawns (0 of 76 in `spawn_std`) and 15 unused
 materials.
+
+## Viewer (step 3)
+
+- **One three.js mesh per kn5 mesh, no batching.** `gatebil` (about 3,200 meshes, 7.4 million vertices) runs at the display's 60 fps on an M1 Max, so
+  batching would only make picking and hiding harder.
+- **LOD is off by default.** The local track has meshes that start at a distance above 0 and replace a detailed one, so drawing all of them
+  would show both. Off means only meshes with `lodIn` 0, at any distance. As in game, an overview lacks most buildings and tents.
+- **Meshes the game never draws are hidden by default**, with a switch. AC markers are always shown: the local track's `AC_TIME` nodes are
+  inactive.
+- **DXT is unpacked in software when WebGL refuses it.** That is when a side is not a multiple of 4 (about 35 diffuse textures in the local
+  track), when there is only one mip level, and on devices without S3TC. The last ones get a version of at most 512 pixels.
+- **The worker keeps positions and indices** of every parsed kn5, because the validator reads them. The viewer gets a copy of those, and takes
+  over normals and UVs. Tangents and bone weights are dropped.
+- **Pixels are freed after upload to the GPU.** If the browser resets the GPU, the track must be opened again.
+
+**Measured** 16 December 2026 on the local track: Mac with M1 Max and 32 GB, Chromium 160 headless with Metal, 1440 × 900 at 2x, files in
+the disk cache.
+
+| | Main layout | `gatebil` |
+| --- | --- | --- |
+| Open folder until shown | 1.0 to 3.1 s (the first run was slowest) | 0.5 to 0.8 s more |
+| Frame rate while turning, overview | 60 fps, worst frame 33 ms | 60 fps, worst frame 33 ms |
+| Page buffers / worker buffers | 376 MB / 127 MB | 362 MB / 199 MB |
+| Renderer process, peak while loading | about 1,050 MB | about 1,050 MB |
+| Longest block of the page | 337 ms | 106 ms |
+
+60 fps is the display's limit, so the real margin is unknown.

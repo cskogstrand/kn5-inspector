@@ -2,14 +2,45 @@
 
 Open and validate Assetto Corsa track files (`.kn5`) locally, without the game. See [initial-spec.md](initial-spec.md).
 
-Working today: the parser, the validator and the command line tool. The 3D viewer is not built yet; see [docs/plan.md](docs/plan.md).
-
-## Use
+Working today: the 3D viewer, and the validator as a command line tool. The viewer does not show findings yet; see
+[docs/plan.md](docs/plan.md).
 
 Needs Node 24 or newer and corepack.
 
 ```bash
 corepack pnpm install
+```
+
+## Viewer
+
+```bash
+corepack pnpm dev     # then open the address it prints
+```
+
+Drop a track folder, or one or more `.kn5` files, or use the buttons. Nothing is uploaded. A folder gives a layout picker, with
+all kn5 files of the layout in one scene; each file is parsed once. Missing files and read errors are listed at the bottom.
+
+| Action | How |
+| --- | --- |
+| Turn, zoom, pan | Drag, scroll, right drag. On a touch screen: one finger, pinch, two fingers |
+| Move | W A S D, and Q / E for down / up. Shift is faster. Click the 3D view first |
+| Look around from where you are | Choose Fly, then drag |
+| Select | Click in the 3D view or the tree. A click in the tree also moves the camera there |
+| Tree by keyboard | Arrow keys, Home, End, and Space to hide or show |
+
+- **Arrows** are spawns: the arrow is local +Z (driving direction), the green bar local +Y. **Red lines** are timing gates from
+  `_L` to `_R`.
+- **Invisible in game** shows meshes the game never draws, such as collision walls.
+- **LOD as in game** shows each mesh only at the distances stored in the file. When off, the most detailed version is always shown.
+- Only diffuse textures are shown, with simple light. Detail textures and AC shaders are not, so blended ground looks blurred
+  up close. A texture that cannot be shown is grey and listed as a problem.
+
+`corepack pnpm build` writes static files to `apps/web/dist`. Serve them with any web server; opening `index.html` from disk does not
+work. Tested in Chromium only.
+
+## Command line
+
+```bash
 corepack pnpm exec kn5-inspect path/to/track          # check a track folder, every layout
 corepack pnpm exec kn5-inspect path/to/track --json   # the same, for scripts
 corepack pnpm exec kn5-inspect path/to/track.kn5      # check one file
@@ -38,7 +69,8 @@ See [docs/rules-research.md](docs/rules-research.md). Custom Shaders Patch can b
 
 ```bash
 corepack pnpm test
-corepack pnpm build   # type check; Node runs the TypeScript directly
+corepack pnpm build      # type check, and the viewer as static files
+corepack pnpm test:e2e   # browser test; first: corepack pnpm --filter @kn5-inspector/web exec playwright install chromium
 corepack pnpm lint
 KN5_LOCAL_TRACK=/path/to/track corepack pnpm test --reporter=default   # also parses and checks your own track
 ```
@@ -49,4 +81,5 @@ KN5_LOCAL_TRACK=/path/to/track corepack pnpm test --reporter=default   # also pa
   rule in `src/rules/`
 - `packages/test-fixtures`: kn5 writer, scene builder and in-memory folder for tests
 - `apps/cli`: `kn5-inspect`
+- `apps/web`: the viewer. `worker.ts` and `load.ts` read and parse, `rows.ts` is the tree and what is hidden, `viewer.ts` is three.js
 - `fixtures/blender-sample.kn5`: made by an independent exporter with `fixtures/generate_blender_sample.py`
